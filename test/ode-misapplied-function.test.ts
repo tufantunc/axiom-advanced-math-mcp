@@ -61,6 +61,15 @@ const callRefusal = (call: string, primed: string): string =>
   `solve_ode cannot solve this equation — it writes a derivative at a point as ${call}, ` +
   `which the CAS drops — write it ${primed}`;
 
+const calledRefusal = (derivative: string, at = 'x'): string =>
+  `solve_ode cannot solve this equation — it calls the derivative ${derivative} at ${at}, ` +
+  `which the CAS does not read as ${derivative}(${at}) — write it ${derivative}, with no argument`;
+
+const calledExpressionRefusal = (derivative: string, at = 'x'): string =>
+  `solve_ode cannot solve this equation — it calls the derivative ${derivative} at ${at}, ` +
+  `which the CAS does not read as ${derivative}(${at}) — write the derivative out, with y' ` +
+  `for the derivative of y and y only at the variable ${at}`;
+
 const conditionRefusal = (expression: string): string =>
   `solve_ode cannot solve this equation — it gives a condition that applies y through ` +
   `${expression} — ${atAPoint}`;
@@ -281,6 +290,82 @@ describe('a condition that applies y off a point is refused', () => {
  * the hidden bracket and ran what followed: `ifactor(2^64+1)` was evaluated by
  * the call meant to read the text without evaluating it.
  */
+/**
+ * A derivative called as a function. Giac prints `(y'')(x)`, `diff(y)(x)` and
+ * `(y)'(x)` alike as the derivative applied at x, and reads that as a name of
+ * its own rather than as y'' or y': on main `y'=(y'')(x)` answered c_0 with a
+ * Verified mark, and the other two c_0+t(x). The caller's own `y''(x)` is
+ * written `y''` before the engine sees it, and still solves.
+ */
+describe('a derivative called as a function is refused', () => {
+  it.each([
+    ["y'=(y'')(x)", "y''"],
+    ["desolve(y'=(y'')(x), x, y)", "y''"],
+    ["[y'=(y'')(x), y(0)=1]", "y''"],
+    ["y'=(y'')(x) and y(0)=1", "y''"],
+    ["y'=diff(y)(x)", "y'"],
+    ["y'=(diff(y))(x)", "y'"],
+    ["y'=(y)'(x)", "y'"],
+    ["y''=(y')(x)", "y'"],
+    ["y'=(y')(x)+1", "y'"],
+    ["y''+(y')(x)=0", "y'"],
+    // Giac's derivative call at the variable is the same applied derivative.
+    ["y'=diff(y(x),x,2)(x)", "y''"],
+  ])('%s', async (problem, derivative) => {
+    expect(await refused(problem)).toContain(calledRefusal(derivative));
+  });
+
+  it('reads the variable it is given', async () => {
+    expect(await refused("desolve(y'(t)=(y'')(t), t, y)")).toContain(calledRefusal("y''", 't'));
+  });
+
+  // A bracketed expression differentiated, then called: `(y(x))'(x)` answered
+  // c_0+t(x), `(sin(y))'(x)` c_0+sin(t(x)) and `(y*x)'(x)` c_0+t(x)*x(x).
+  it.each([
+    ["y'=(y(x))'(x)", "(y(x))'"],
+    ["y'=y(x)'(x)", "(y(x))'"],
+    ["y'=(sin(y))'(x)", "(sin(y))'"],
+    ["y'=(y*x)'(x)", "(y*x)'"],
+    ["y'=y+(y^2)'(x)", "(y^2)'"],
+    ["y''(x)+2y'(x)+y(x)=0", "(2*y)'"],
+  ])('%s', async (problem, derivative) => {
+    expect(await refused(problem)).toContain(calledExpressionRefusal(derivative));
+  });
+
+  // `diff(y(x))(0)=1` prints `(y(x))'(0)=1`, which answered [].
+  it('refuses an expression differentiated and called in a condition', async () => {
+    expect(await refused("desolve(y'=y and diff(y(x))(0)=1, x, y)")).toContain(
+      "it calls the derivative (y(x))' at 0, which the CAS does not read as (y(x))'(0)"
+    );
+  });
+
+  // Unapplied, each is read as written and solves: `2y'` prints `(2*y)'`, and
+  // `y(x)''` prints `((y(x))')'`.
+  it.each([
+    ["y''(x)=-y(x)", 'c_0*cos(x)+c_1*sin(x)'],
+    ["y'(x)=y(x), y(0)=1", 'exp(x)'],
+    ["y''+2y'+y=0", 'exp(-x)*(c_0*x+c_1)'],
+    ["y'=y+y(x)''", 'exp(1/2*x)*(c_0*cos(1/2*√3*x)+c_1*sin(1/2*√3*x))'],
+    ["y'=(y')'", 'c_0*exp(x)+c_1'],
+  ])('%s still solves', async (problem, expected) => {
+    const r = await computeHandler({ problem });
+    const text = allText(r);
+    expect(r.isError, text).toBe(false);
+    expect(text).toMatch(resultLine(expected));
+  });
+
+  // A derivative of y called at a point is a condition, and Giac reads it so.
+  it.each(["desolve(y'=y and (y')(0)=1, x, y)", "y'=y and diff(y)(0)=1"])(
+    'the condition in %s still holds',
+    async (problem) => {
+      const r = await computeHandler({ problem });
+      const text = allText(r);
+      expect(r.isError, text).toBe(false);
+      expect(text).toMatch(resultLine('exp(x)'));
+    }
+  );
+});
+
 describe('a string or comment in the text is refused before the engine sees it', () => {
   it.each([
     ['y\'=y+"(")+ifactor(2^64+1)+(")"', '"'],
@@ -610,7 +695,7 @@ describe('misreadPrintedOde', () => {
     [["(y')'+y=0"]],
     [["y'=(y*(1-y))"]],
     [["y'=(y*ln(y))"]],
-    [["y'(x)=(y(x)*(1-(y(x))))"]],
+    [["y'=(y(x)*(1-(y(x))))"]],
     [["y'=(f(x)*y(x))"]],
     [["y'=(mapy(y)+(z)(x)+(yy)(x))"]],
     [["((y'=y) and (y(0)=1))"]],
@@ -621,6 +706,61 @@ describe('misreadPrintedOde', () => {
     [["y'=('x')"]],
   ])('%j is read as written', (printed) => {
     expect(read(printed)).toBeUndefined();
+  });
+
+  // Unapplied, a prime on an expression is a derivative Giac reads.
+  it.each([[["(y')'+(2*y)'+y=0"]], [["y'=(sin(y))'"]], [["y'=(y)'"]], [["y'=y+((y(x))')'"]]])(
+    '%j differentiates an expression, and is read as written',
+    (printed) => {
+      expect(read(printed)).toBeUndefined();
+    }
+  );
+
+  it.each([
+    [["y'=(y')'(x)"], "y''", 'x'],
+    [["y'=(y'(x)+1)"], "y'", 'x'],
+    [["y'(x)=(y(x)*(1-(y(x))))"], "y'", 'x'],
+    [["((y')')'=(y')'(x)"], "y''", 'x'],
+    [["((y'=y'(x)) and (y(0)=1))"], "y'", 'x'],
+    [["y'=(y)'(x)"], "y'", 'x'],
+  ])('%j calls %s at %s', (printed, derivative, argument) => {
+    expect(read(printed)).toEqual({
+      kind: 'applied derivative',
+      derivative,
+      argument,
+      ofFn: true,
+      inCondition: false,
+    });
+  });
+
+  it('reads the variable it is given for a derivative called', () => {
+    expect(read(["y'=y'(t)"], 't')).toEqual({
+      kind: 'applied derivative',
+      derivative: "y'",
+      argument: 't',
+      ofFn: true,
+      inCondition: false,
+    });
+    // At another name, y' is applied off its place.
+    expect(read(["y'=y'(t)"])).toEqual({ kind: 'argument', argument: 't', inCondition: false });
+  });
+
+  it.each([
+    [["y'=(sin(y))'(x)"], "(sin(y))'", 'x', false],
+    [["y'=(y(x))'(x)"], "(y(x))'", 'x', false],
+    [["y'=((2*y)')'(x)"], "((2*y)')'", 'x', false],
+    [["y'=(y^2)''(x)(0)"], "(y^2)''", '(x)(0)', false],
+    [["y'=(y*x)' (0)"], "(y*x)'", '0', false],
+    // A condition: y only at a point outside the call.
+    [["y'=y", "(y(0)+y(1))'(0)=1"], "(y(0)+y(1))'", '0', true],
+  ])('%j calls %s at %s', (printed, derivative, argument, inCondition) => {
+    expect(read(printed)).toEqual({
+      kind: 'applied derivative',
+      derivative,
+      argument,
+      ofFn: false,
+      inCondition,
+    });
   });
 
   it.each([

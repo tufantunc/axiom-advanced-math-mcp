@@ -185,6 +185,29 @@ describe('CLI — compute', () => {
     expect(r.stderr).toContain("Malformed equation: '=' has nothing after it");
   }, 30_000);
 
+  // A derivative called as a function: `y'=(y'')(x)` answered c_0 with a
+  // Verified mark, and `y'=diff(y)(x)` and `y'=(y)'(x)` answered c_0+t(x).
+  // Refused by the handler both surfaces call, so a script gets exit 1 and no
+  // value, as an MCP client gets isError.
+  it.each([
+    ["y'=(y'')(x)", "y''"],
+    ["y'=diff(y)(x)", "y'"],
+    ["y'=(y)'(x)", "y'"],
+    ["y'=(y')(x)+1", "y'"],
+  ])(
+    'refuses a derivative called as a function with exit 1 and clean stdout: %s',
+    async (problem, derivative) => {
+      const r = await cli(['compute', '-q', problem]);
+      expect(r.code).toBe(1);
+      expect(r.stdout).toBe('');
+      expect(r.stderr).toContain(
+        `it calls the derivative ${derivative} at x, which the CAS does not read as ` +
+          `${derivative}(x) — write it ${derivative}, with no argument`
+      );
+    },
+    30_000
+  );
+
   it('-- lets an expression that starts with a minus sign through', async () => {
     const r = await cli(['compute', '-q', '--', '-2+2']);
     expect(r.code).toBe(0);
