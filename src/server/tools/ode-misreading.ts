@@ -148,7 +148,19 @@ export type OdeMisreading =
   /** A quoted expression that holds `fn`, which Giac leaves unread: `'y(x-1)'`. */
   | { kind: 'quoted'; expression: string; inCondition: boolean }
   /** A derivative call at a point, which Giac drops, and its primed spelling. */
-  | { kind: 'derivative call'; call: string; primed: string };
+  | { kind: 'derivative call'; call: string; primed: string }
+  /**
+   * A derivative called at `argument`: of `fn` at the variable in the equation,
+   * `y''` at `x`, or of a bracketed expression that holds `fn`, anywhere,
+   * `(sin(y))'` at `x`. `ofFn` says which.
+   */
+  | {
+      kind: 'applied derivative';
+      derivative: string;
+      argument: string;
+      ofFn: boolean;
+      inCondition: boolean;
+    };
 
 /**
  * How Giac will MISREAD a single ODE, read off the form Giac itself prints
@@ -164,8 +176,8 @@ export type OdeMisreading =
  * its `*` — `y*(1-y)`, `(2*y)(x-1)` — so a name followed by a bracket IS an
  * application, and `(y')'` is `y''`.
  *
- * Each operand is asked three questions, in order — applied off its place,
- * built, quoted — and the first answer is its finding:
+ * Each operand is asked four questions, in order — applied off its place,
+ * built, quoted, a derivative applied — and the first answer is its finding:
  *
  *   - `argument`: the EQUATION applies `fn` at anything but exactly the
  *     variable — `y(x-1)`, `y(x/2)`, `y(0)`, `y(f(y))` — a delay, pantograph or
@@ -175,7 +187,23 @@ export type OdeMisreading =
  *   - `built`: something built from `fn` is applied, or something is applied
  *     to `fn` (builtApplications): `y'=sin(x)(y)` was solved as y'=sin(y);
  *   - `quoted`: a quoted expression holds `fn` (quotedWithFn):
- *     `y'=quote(y(x-1))` was solved as y'=x-1.
+ *     `y'=quote(y(x-1))` was solved as y'=x-1;
+ *   - `applied derivative`: a derivative is called as a function. Of `fn`, in
+ *     the EQUATION at the variable, `y''(x)` as printed: Giac answered
+ *     `desolve(y'=y''(x),x,y)` as if `y''(x)` were a name of its own — c_0,
+ *     verified — and every spelling the caller can write prints this way:
+ *     `(y'')(x)`, `diff(y)(x)`, `(y)'(x)`, `(y')(x)`. The caller's own
+ *     `y''(x)` never gets here: singleOdeText writes it `y''` first, and when
+ *     it declines to read the text Giac answers the applied spelling with
+ *     nothing true either (`[(function_diff(y))(x)]`, `undef`, `[]`). So this
+ *     names the spelling rather than rewrite it: the print says what Giac
+ *     read, not which span of the caller's text to replace. A condition calls
+ *     a derivative of `fn` at a point, `y'(0)`, which is what a condition is.
+ *     Of a bracketed expression that holds `fn` (appliedPrimedGroup), anywhere:
+ *     `(y(x))'(x)` answered c_0+t(x), `(sin(y))'(x)` c_0+sin(t(x)), and the
+ *     condition `(y(x))'(0)=1` — `diff(y(x))(0)=1` printed — answered []. The
+ *     same expressions UNapplied are read as derivatives — `y''+2y'+y=0` prints
+ *     `2y'` as `(2*y)'` and is solved right — so only the call is refused.
  *
  * The equation's finding is reported first; then a derivative call at a point,
  * `diff(y(x),x)(0)`, anywhere — Giac drops the condition, and it is read as
@@ -185,6 +213,9 @@ export type OdeMisreading =
  * holds `fn` bare or at the variable — its derivative prints as `y'` or
  * `diff(y(x),x)`, so it always does; every other operand is a condition,
  * where `fn` at a point is what a condition is.
+ *
+ * Primes on a bracketed `fn` are folded first, `(y')'` to `y''` and `(y)'` to
+ * `y'`: that is how Giac prints a higher derivative, and it is one.
  */
 export function misreadPrintedOde(
   printed: string[],
@@ -192,7 +223,7 @@ export function misreadPrintedOde(
   variable: string
 ): OdeMisreading | undefined {
   const primesFolded = printed.map((p) => {
-    const nested = new RegExp(String.raw`\((${escapeForRegExp(fn)}'+)\)'`, 'g');
+    const nested = new RegExp(String.raw`\((${escapeForRegExp(fn)}'*)\)'`, 'g');
     let read = p;
     for (let before = ''; before !== read;) {
       before = read;
@@ -220,6 +251,17 @@ export function misreadPrintedOde(
       ? restOccurrences.find((o) => o.at === 'other')
       : readOccurrences(read, fn, variable).find((o) => o.at === 'point' || o.at === 'other');
     const quoted = quotedWithFn(read, fn);
+    // A condition is `fn` at a point, so only the equation's derivative of `fn`
+    // at the variable is a misreading; an expression's derivative may be called
+    // nowhere, equation or condition.
+    const appliedOfFn = isCondition
+      ? undefined
+      : readOccurrences(read, fn, variable).find((o) => o.primes > 0 && o.at === 'variable');
+    const applied =
+      appliedPrimedGroup(read, fn) ??
+      (appliedOfFn === undefined
+        ? undefined
+        : { derivative: `${fn}${"'".repeat(appliedOfFn.primes)}`, argument: variable, ofFn: true });
     let found: OdeMisreading | undefined;
     if (off?.argument !== undefined) {
       found = { kind: 'argument', argument: off.argument, inCondition: isCondition };
@@ -227,6 +269,8 @@ export function misreadPrintedOde(
       found = { kind: 'built', expression: built[0], inCondition: isCondition };
     } else if (quoted !== undefined) {
       found = { kind: 'quoted', expression: quoted, inCondition: isCondition };
+    } else if (applied !== undefined) {
+      found = { kind: 'applied derivative', ...applied, inCondition: isCondition };
     }
     if (found !== undefined && !isCondition) return found;
     inCondition ??= found;
@@ -267,6 +311,38 @@ function quotedWithFn(text: string, fn: string): string | undefined {
     }
     const expression = text.slice(quote.index, end).trim();
     if (mentions(expression.slice(1), fn)) return expression;
+  }
+  return undefined;
+}
+
+/**
+ * The first bracketed expression in printed text that holds `fn` and is
+ * differentiated and then applied — `(sin(y))'(x)`, `(y(x))''(0)` — as its
+ * derivative and the argument it is called at, or undefined. The argument is
+ * the inside of one bracket group, and a chain of them as written. Read after
+ * the primes on a bare `fn` are folded, so `(y')'(x)` is `y''(x)` by then, a
+ * derivative of `fn` and not of an expression.
+ */
+function appliedPrimedGroup(
+  text: string,
+  fn: string
+): { derivative: string; argument: string; ofFn: false } | undefined {
+  for (const group of text.matchAll(/\(/g)) {
+    const close = closingParen(text, group.index);
+    const call = close < 0 ? null : /^('+)\s*\(/.exec(text.slice(close + 1));
+    if (call === null || !mentions(text.slice(group.index + 1, close), fn)) continue;
+    const open = close + call[0].length;
+    const end = bracketChainEnd(text, open);
+    const argClose = closingParen(text, open);
+    const argument =
+      end === argClose
+        ? text.slice(open + 1, argClose).trim()
+        : text.slice(open, end < 0 ? undefined : end + 1);
+    return {
+      derivative: text.slice(group.index, close + 1 + call[1].length),
+      argument,
+      ofFn: false,
+    };
   }
   return undefined;
 }

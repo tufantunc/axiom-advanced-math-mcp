@@ -803,6 +803,19 @@ async function odeMisreadRefusal(args: Record<string, unknown>): Promise<string 
     );
   }
   const atAPoint = `write a condition at a point, as ${fn}(0)=1 or ${fn}'(0)=0`;
+  if (misread.kind === 'applied derivative') {
+    // `y'=(y'')(x)` answered c_0 and verified; `y'=diff(y)(x)` and
+    // `y'=(y)'(x)` answered c_0+t(x), and `y'=(sin(y))'(x)` c_0+sin(t(x)):
+    // Giac reads a derivative called as a function as a name of its own.
+    const d = excerpt(misread.derivative, 60);
+    const at = excerpt(misread.argument, 60);
+    const called = `it calls the derivative ${d} at ${at}, which the CAS does not read as ${d}(${at})`;
+    if (misread.inCondition) return `${called} — ${atAPoint}`;
+    return misread.ofFn
+      ? `${called} — write it ${d}, with no argument`
+      : `${called} — write the derivative out, with ${fn}' for the derivative of ${fn} ` +
+          `and ${fn} only at the variable ${variable}`;
+  }
   if (misread.kind === 'quoted') {
     // `y'=quote(y(x-1))` answered (2*c_0+x^2-2*x)/2, the solution of y'=x-1.
     return `it ${quotedReason(excerpt(misread.expression, 60), fn, misread.inCondition)}`;
