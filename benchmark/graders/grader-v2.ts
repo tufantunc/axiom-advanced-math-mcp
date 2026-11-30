@@ -184,8 +184,9 @@ export function gradeV2(
     ?? conditionalToSet(ground.trim())
     ?? (v3 ? bareCommaList(ground.trim()) : null);
   if (pSet && gSet && pSet.length === gSet.length) {
-    const pn = pSet.map((m) => normalize(m).canonical).sort();
-    const gn = gSet.map((m) => normalize(m).canonical).sort();
+    // `\frac{2}{3}` normalizes to `(2)/(3)`; fold the parens so it meets `2/3`.
+    const pn = pSet.map((m) => stripRedundantParens(normalize(m).canonical)).sort();
+    const gn = gSet.map((m) => stripRedundantParens(normalize(m).canonical)).sort();
     if (pn.every((v, i) => v === gn[i])) {
       return finish(true, 'set-equal', 'set', 'set');
     }
@@ -268,7 +269,11 @@ function candidateMatch(
 function tupleLeafPairs(predicted: string, ground: string): Array<[string, string]> | null {
   const g = groundTuple(ground);
   if (!g) return null;
-  const p = predictedTuple(predicted);
+  // A bare list (`1, -2, 1/3, 4`, e.g. after `x_1 = …` labels are dropped)
+  // stands for a flat tuple, in the same order; groundTuple already requires
+  // at least three members, so a two-member interval is never read this way.
+  const flat = g.every((m) => !Array.isArray(m)) ? bareCommaList(predicted.trim()) : null;
+  const p = predictedTuple(predicted) ?? flat;
   return p ? alignTuples(p, g) : null;
 }
 

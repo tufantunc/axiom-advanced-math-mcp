@@ -58,6 +58,7 @@ export class OpenAICompatProvider implements LLMProvider {
       inputTokens: response.usage?.prompt_tokens ?? 0,
       outputTokens: response.usage?.completion_tokens ?? 0,
       durationMs: Date.now() - start,
+      truncated: choice.finish_reason === 'length',
     };
   }
 
@@ -90,6 +91,7 @@ export class OpenAICompatProvider implements LLMProvider {
     let totalOutput = 0;
     const allTextParts: string[] = []; // accumulate text from ALL turns
     let turns = 0;
+    let truncated = false;
 
     for (turns = 0; turns < maxTurns; turns++) {
       const response = await this.client.chat.completions.create({
@@ -105,6 +107,7 @@ export class OpenAICompatProvider implements LLMProvider {
 
       const choice = response.choices[0];
       if (choice.message.content) allTextParts.push(choice.message.content);
+      truncated = choice.finish_reason === 'length';
 
       if (choice.finish_reason !== 'tool_calls' || !choice.message.tool_calls?.length) break;
 
@@ -162,6 +165,7 @@ export class OpenAICompatProvider implements LLMProvider {
 
         const choice = finalResponse.choices[0];
         if (choice.message.content) allTextParts.push(choice.message.content);
+        truncated = choice.finish_reason === 'length';
       }
     }
 
@@ -172,6 +176,7 @@ export class OpenAICompatProvider implements LLMProvider {
       inputTokens: totalInput,
       outputTokens: totalOutput,
       durationMs: Date.now() - start,
+      truncated,
     };
   }
 }

@@ -51,7 +51,13 @@
     "multivar:openrouter": "tsx index.ts --multivar --openrouter",
     "multivar:quick": "tsx index.ts --multivar --quick",
     "multivar:quick:zai": "tsx index.ts --multivar --quick --zai",
-    "multivar:quick:openrouter": "tsx index.ts --multivar --quick --openrouter"
+    "multivar:quick:openrouter": "tsx index.ts --multivar --quick --openrouter",
+    "compute-heavy": "tsx index.ts --compute-heavy",
+    "compute-heavy:zai": "tsx index.ts --compute-heavy --zai",
+    "compute-heavy:openrouter": "tsx index.ts --compute-heavy --openrouter",
+    "compute-heavy:quick": "tsx index.ts --compute-heavy --quick",
+    "compute-heavy:quick:zai": "tsx index.ts --compute-heavy --quick --zai",
+    "compute-heavy:quick:openrouter": "tsx index.ts --compute-heavy --quick --openrouter"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

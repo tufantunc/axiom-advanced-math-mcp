@@ -4,6 +4,7 @@ import type { BenchmarkConfig } from '../config.js';
 import type { ProblemDetail } from '../problem-detail.js';
 import { diagnoseRegression, type RegressionCause } from '../problem-detail.js';
 import { formatProvenance, type RunProvenance } from '../provenance.js';
+import { formatInterval, formatP, mcnemarExact, wilsonInterval } from './stats.js';
 
 export interface DatasetResult {
   name: string;
@@ -13,6 +14,13 @@ export interface DatasetResult {
   baselineAccuracy: number;
   toolAccuracy: number;
   delta: number;
+  /** Baseline right, tool wrong. Absent in reports written before the stats columns. */
+  regressions?: number;
+  /** Baseline wrong, tool right. */
+  improvements?: number;
+  /** Answers that stopped at max_tokens, per condition. */
+  baselineTruncated?: number;
+  toolTruncated?: number;
 }
 
 export interface ToolStats {
@@ -41,6 +49,8 @@ export interface BenchmarkReport {
    * with another one — see provenance.ts for what that cost us.
    */
   provenance: RunProvenance;
+  /** Per-response output cap for both conditions. Absent in older reports. */
+  maxTokens?: number;
   totalProblems: number;
   datasets: DatasetResult[];
   toolStats: ToolStats[];
@@ -89,7 +99,7 @@ function renderMarkdown(r: BenchmarkReport): string {
   lines.push('# Axiom MCP Benchmark Results');
   lines.push('');
   lines.push(
-    `**Date:** ${r.date.slice(0, 10)} | **Model:** ${r.model} | **Mode:** ${r.mode} (${r.totalProblems} problems)`,
+    `**Date:** ${r.date.slice(0, 10)} | **Model:** ${r.model} | **Mode:** ${r.mode} (${r.totalProblems} problems)${r.maxTokens ? ` | **max_tokens:** ${r.maxTokens}` : ''}`,
   );
   lines.push('');
   lines.push(formatProvenance(r.provenance));
@@ -112,6 +122,39 @@ function renderMarkdown(r: BenchmarkReport): string {
     );
   }
   lines.push('');
+
+  // Is the delta more than noise? Wilson intervals per condition, and an exact
+  // McNemar test on the problems exactly one condition got right.
+  const paired = r.datasets.filter(
+    (d): d is DatasetResult & { regressions: number; improvements: number } =>
+      d.regressions !== undefined && d.improvements !== undefined,
+  );
+  if (paired.length > 0) {
+    lines.push('### Significance');
+    lines.push('');
+    lines.push(
+      '| Dataset | Baseline 95% CI | +MCP 95% CI | Tool-only right | Baseline-only right | McNemar p | Hit max_tokens (base / +MCP) |',
+    );
+    lines.push(
+      '|---------|-----------------|-------------|-----------------|---------------------|-----------|------------------------------|',
+    );
+    for (const d of paired) {
+      const p = mcnemarExact(d.regressions, d.improvements);
+      const cut = d.baselineTruncated === undefined ? '—' : `${d.baselineTruncated} / ${d.toolTruncated ?? 0}`;
+      lines.push(
+        `| ${d.name} | ${formatInterval(wilsonInterval(d.baselineCorrect, d.total))} | ${formatInterval(wilsonInterval(d.toolCorrect, d.total))} | ${d.improvements} | ${d.regressions} | ${formatP(p)} | ${cut} |`,
+      );
+    }
+    lines.push('');
+    lines.push(
+      `_Hit max_tokens: answers that stopped at the ${r.maxTokens ?? 'configured'}-token output cap. The baseline gets one response of that size; +MCP gets one per turn, so truncation weighs on the baseline more. A delta made of truncated baselines measures the budget, not the tool._`,
+    );
+    lines.push('');
+    lines.push(
+      '_McNemar p: the chance of a split of the discordant problems at least this lopsided if the tool changed nothing. Below 0.05 is the usual bar; with few discordant problems no delta can reach it._',
+    );
+    lines.push('');
+  }
 
   // Tool usage
   if (r.toolStats.length > 0) {

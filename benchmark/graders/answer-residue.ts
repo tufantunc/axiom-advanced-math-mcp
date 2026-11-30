@@ -126,3 +126,36 @@ export function joinedValues(s: string): string | null {
   if (parts.length < 2 || parts.some((p) => /[=<>]/.test(p) || /\s/.test(p))) return null;
   return parts.join(', ');
 }
+
+const GROUPED_INTEGER = /^(-?)(\d{1,3}(?:(?:,|\{,\}|\\,)\d{3})+)$/;
+
+/** "1,234,567" (or "1{,}234{,}567", "1\\,234\\,567") → "1234567", only when the
+ *  ground is itself a plain integer: against a list ground the commas separate
+ *  members and must stay. */
+export function stripThousandsSeparators(s: string, ground: string): string | null {
+  if (!/^-?\d+$/.test(ground.trim())) return null;
+  const m = s.trim().match(GROUPED_INTEGER);
+  if (!m) return null;
+  return m[1] + m[2].replace(/\{,\}|\\,|,/g, '');
+}
+
+/** "x = -2, -3/2, 2/3" → "-2, -3/2, 2/3": one leading label naming a whole list.
+ *  Only a list (two or more members, no other "="): "x = 5" stays as it is, so a
+ *  scalar answer that names its variable keeps failing against a bare value. */
+export function stripListLabel(s: string): string | null {
+  const m = s.trim().match(/^\\?[A-Za-z]+(?:_\{?\w+\}?)?\s*=\s*(.+)$/);
+  if (!m || /=/.test(m[1])) return null;
+  const parts = splitTopLevel(m[1].replace(/\\[,;:! ]/g, ' '), ',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  return parts.length >= 2 ? parts.join(', ') : null;
+}
+
+/** "y(1) \\approx 2.274282" → "2.274282": the value after the last ≈. The
+ *  candidate is graded against the ground like any other, so an approximation
+ *  only passes when it is within the grader's tolerance. */
+export function afterApprox(s: string): string | null {
+  const m = s.match(/(?:\\approx|≈)\s*([^=≈]+?)\s*$/);
+  if (!m || m[1].includes('\\approx')) return null;
+  return m[1].trim() || null;
+}

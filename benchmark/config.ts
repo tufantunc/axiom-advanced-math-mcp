@@ -13,6 +13,7 @@ export interface DatasetLimits {
   omniMath: number;
   cas: number;
   multivar: number;
+  computeHeavy: number;
 }
 
 export interface BenchmarkConfig {
@@ -33,7 +34,7 @@ export interface BenchmarkConfig {
 // Default models per provider
 const DEFAULT_MODELS: Record<ProviderName, string> = {
   anthropic: 'claude-sonnet-4-6',
-  zai: 'glm-5.1',
+  zai: 'glm-5.4',
   openrouter: 'meta-llama/llama-3.3-70b-instruct',
   local: '',
 };
@@ -47,6 +48,7 @@ const QUICK_SIZES: DatasetLimits = {
   omniMath: 50,
   cas: 60,
   multivar: 40,
+  computeHeavy: 40,
 };
 
 const FULL_SIZES: DatasetLimits = {
@@ -57,6 +59,7 @@ const FULL_SIZES: DatasetLimits = {
   omniMath: 400,
   cas: 240,
   multivar: 40,
+  computeHeavy: 80,
 };
 
 function parseMcpServerCmd(): string[] {
@@ -88,6 +91,7 @@ function parseMcpServerCmd(): string[] {
  *   --zai                shorthand for --provider zai
  *   --openrouter         shorthand for --provider openrouter
  *   --model <name>       model override
+ *   --max-tokens <n>     per-response output cap, both conditions (default 32768)
  */
 export function buildConfig(): BenchmarkConfig {
   const args = process.argv.slice(2);
@@ -106,7 +110,8 @@ export function buildConfig(): BenchmarkConfig {
     args.includes('--math-l5') ||
     args.includes('--olympiad') ||
     args.includes('--cas') ||
-    args.includes('--multivar');
+    args.includes('--multivar') ||
+    args.includes('--compute-heavy');
 
   const runGsm8k = !hasDatasetFlag || args.includes('--gsm8k');
   const runMathAll = !hasDatasetFlag || args.includes('--math');
@@ -116,6 +121,7 @@ export function buildConfig(): BenchmarkConfig {
   const runOlympiad = !hasDatasetFlag || args.includes('--olympiad');
   const runCas = !hasDatasetFlag || args.includes('--cas');
   const runMultivar = !hasDatasetFlag || args.includes('--multivar');
+  const runComputeHeavy = !hasDatasetFlag || args.includes('--compute-heavy');
 
   const limits: DatasetLimits = {
     gsm8k: runGsm8k ? sizes.gsm8k : 0,
@@ -125,6 +131,7 @@ export function buildConfig(): BenchmarkConfig {
     omniMath: runOlympiad ? sizes.omniMath : 0,
     cas: runCas ? sizes.cas : 0,
     multivar: runMultivar ? sizes.multivar : 0,
+    computeHeavy: runComputeHeavy ? sizes.computeHeavy : 0,
   };
 
   // --- Mode label (used in output filenames) ----------------------------
@@ -141,6 +148,7 @@ export function buildConfig(): BenchmarkConfig {
     if (args.includes('--olympiad')) parts.push('olympiad');
     if (args.includes('--cas')) parts.push('cas');
     if (args.includes('--multivar')) parts.push('multivar');
+    if (args.includes('--compute-heavy')) parts.push('compute-heavy');
     if (isQuickSize) parts.push('quick');
     mode = parts.join('-');
   }
@@ -173,6 +181,21 @@ export function buildConfig(): BenchmarkConfig {
     model = args[modelIdx + 1];
   }
 
+  // --- Output budget ---------------------------------------------------
+  // --max-tokens N: per-response output cap, for both conditions. A reasoning
+  // model can spend all of it thinking and return nothing; the report counts
+  // those answers as truncated. 4096 was the default until 2026-11-30: glm-5.4
+  // spent 4095 of it reasoning on a digit sum and answered nothing, and the
+  // baseline (one response) suffered far more than +MCP (one per turn).
+  let maxTokens = 32768;
+  const maxTokensIdx = args.indexOf('--max-tokens');
+  if (maxTokensIdx !== -1) {
+    maxTokens = parseInt(args[maxTokensIdx + 1] ?? '', 10);
+    if (!Number.isInteger(maxTokens) || maxTokens < 256) {
+      throw new Error(`--max-tokens needs an integer of at least 256, got ${args[maxTokensIdx + 1]}`);
+    }
+  }
+
   // --- Features --------------------------------------------------------
   // --features=v2,foo,bar — comma-separated feature flags (e.g., enables grader-v2)
   let features: string[] = [];
@@ -202,7 +225,7 @@ export function buildConfig(): BenchmarkConfig {
     mode,
     provider,
     model,
-    maxTokens: 4096,
+    maxTokens,
     maxAgentTurns: 8,
     limits,
     mcpServerCmd: parseMcpServerCmd(),

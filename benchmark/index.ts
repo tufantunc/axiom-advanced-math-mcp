@@ -4,7 +4,7 @@ import 'dotenv/config';
  * Axiom MCP Benchmark CLI
  *
  * Usage:
- *   tsx index.ts [--quick|--full|--gsm8k|--math|--olympiad|--cas|--multivar]
+ *   tsx index.ts [--quick|--full|--gsm8k|--math|--olympiad|--cas|--multivar|--compute-heavy]
  *                [--provider anthropic|zai|openrouter|local] [--model <name>]
  *                [--zai]         shorthand for --provider zai
  *                [--openrouter]  shorthand for --provider openrouter
@@ -29,6 +29,7 @@ import { loadMATH, activeMathLevels } from './datasets/math.js';
 import { loadOmniMATH } from './datasets/omni-math.js';
 import { loadCAS } from './datasets/cas-problems.js';
 import { loadMultivar } from './datasets/multivariable-problems.js';
+import { loadComputeHeavy } from './datasets/compute-heavy.js';
 import { gradeNumeric, grade } from './graders/grader.js';
 import { runBaseline } from './runners/baseline.js';
 import type { BaselineResult } from './runners/baseline.js';
@@ -38,6 +39,7 @@ import { voteBaseline, voteToolAugmented } from './runners/self-consistency.js';
 import type { SelfConsistencyData } from './runners/self-consistency.js';
 import { createMCPProxy } from './runners/mcp-proxy.js';
 import { generateReport } from './report/generator.js';
+import { formatInterval, formatP, mcnemarExact, wilsonInterval } from './report/stats.js';
 import type { ProblemDetail } from './problem-detail.js';
 import { diagnoseRegression } from './problem-detail.js';
 import type {
@@ -113,9 +115,10 @@ async function main(): Promise<void> {
   ]);
   const casProblems = loadCAS(config.limits.cas);
   const multivarProblems = loadMultivar(config.limits.multivar);
+  const computeHeavyProblems = loadComputeHeavy(config.limits.computeHeavy);
 
   log(
-    `  GSM8K: ${gsm8kProblems.length}, MATH L3-5: ${mathProblems.length}, Omni-MATH: ${omniProblems.length}, CAS: ${casProblems.length}, Multivar: ${multivarProblems.length}`
+    `  GSM8K: ${gsm8kProblems.length}, MATH L3-5: ${mathProblems.length}, Omni-MATH: ${omniProblems.length}, CAS: ${casProblems.length}, Multivar: ${multivarProblems.length}, Compute-heavy: ${computeHeavyProblems.length}`
   );
 
   // ── Create MCP proxy ───────────────────────────────────────────
@@ -253,6 +256,7 @@ async function main(): Promise<void> {
           method: baselineMethod,
           error: baselineError,
           response: br?.text,
+          ...(br?.truncated ? { truncated: true } : {}),
           ...(br && 'selfConsistency' in br && br.selfConsistency ? { selfConsistency: br.selfConsistency } : {}),
         },
         toolAugmented: {
@@ -263,6 +267,7 @@ async function main(): Promise<void> {
           turns,
           error: toolError,
           response: tr?.text,
+          ...(tr?.truncated ? { truncated: true } : {}),
           ...(tr && 'selfConsistency' in tr && tr.selfConsistency ? { selfConsistency: tr.selfConsistency } : {}),
         },
         regression: baselineOk && !toolOk,
@@ -315,6 +320,12 @@ async function main(): Promise<void> {
     const improvementCount = allDetails.filter(
       (d) => d.dataset === datasetName && d.improvement
     ).length;
+    const baselineTruncated = allDetails.filter(
+      (d) => d.dataset === datasetName && d.baseline.truncated
+    ).length;
+    const toolTruncated = allDetails.filter(
+      (d) => d.dataset === datasetName && d.toolAugmented.truncated
+    ).length;
 
     datasets.push({
       name: datasetName,
@@ -324,6 +335,10 @@ async function main(): Promise<void> {
       baselineAccuracy: baselineCorrect / n,
       toolAccuracy: toolCorrect / n,
       delta: (toolCorrect - baselineCorrect) / n,
+      regressions: regressionCount,
+      improvements: improvementCount,
+      baselineTruncated,
+      toolTruncated,
     });
 
     log(`  Baseline: ${baselineCorrect}/${n} (${((baselineCorrect / n) * 100).toFixed(1)}%)`);
@@ -332,6 +347,10 @@ async function main(): Promise<void> {
       `  Delta:    ${toolCorrect - baselineCorrect >= 0 ? '+' : ''}${toolCorrect - baselineCorrect} (${(((toolCorrect - baselineCorrect) / n) * 100).toFixed(1)}%)`
     );
     log(`  Regressions: ${regressionCount}, Improvements: ${improvementCount}`);
+    log(`  Hit max_tokens (${config.maxTokens}): baseline ${baselineTruncated}, +MCP ${toolTruncated}`);
+    log(
+      `  McNemar p: ${formatP(mcnemarExact(regressionCount, improvementCount))}  (95% CI baseline ${formatInterval(wilsonInterval(baselineCorrect, n))}, +MCP ${formatInterval(wilsonInterval(toolCorrect, n))})`
+    );
 
     await flushLog();
   }
@@ -397,6 +416,15 @@ async function main(): Promise<void> {
     (p) => p.category
   );
 
+  // Compute-heavy: seeded problems a CAS finishes and a hand derivation fumbles
+  await runDataset(
+    computeHeavyProblems,
+    `Compute-heavy (${computeHeavyProblems.length})`,
+    (p) => p.answer,
+    (p) => p.problem,
+    (p) => p.category
+  );
+
   // ── Close MCP proxy ────────────────────────────────────────────
   await proxy.close();
 
@@ -434,6 +462,7 @@ async function main(): Promise<void> {
     model: `${config.provider}/${config.model}`,
     mode: config.mode,
     provenance: collectProvenance(config.features, config.selfConsistency),
+    maxTokens: config.maxTokens,
     totalProblems,
     datasets,
     toolStats,

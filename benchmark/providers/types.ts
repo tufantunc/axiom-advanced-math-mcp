@@ -21,6 +21,9 @@ export interface BaselineResult {
   inputTokens: number;
   outputTokens: number;
   durationMs: number;
+  /** The answer stopped at max_tokens: a reasoning model can spend the whole
+   *  budget thinking and return no text, which grades as wrong. */
+  truncated?: boolean;
 }
 
 export interface ToolAugmentedResult {
@@ -30,6 +33,8 @@ export interface ToolAugmentedResult {
   inputTokens: number;
   outputTokens: number;
   durationMs: number;
+  /** The turn that ended the run stopped at max_tokens. */
+  truncated?: boolean;
 }
 
 export interface LLMProvider {

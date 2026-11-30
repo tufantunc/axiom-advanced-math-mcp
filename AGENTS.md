@@ -110,10 +110,15 @@ Default recipe (grader-v2 default; no flag needed):
 
 ```bash
 cd benchmark
+npm run compute-heavy:quick:zai
+npm run math:quick:zai
 npm run cas:quick:zai
 npm run gsm8k:quick:zai
-npm run math:quick:zai
 ```
+
+The z.ai default model is `glm-5.4`. GSM8K, CAS and multivar are saturated on
+it, so compute-heavy (seeded, answers cross-checked against Giac) and MATH
+L4/L5 are the slices that can show tool lift.
 
 Benchmarks are run manually and are deliberately not in CI.
 
