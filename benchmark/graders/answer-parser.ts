@@ -95,14 +95,37 @@ function parseLatexAtom(s: string): number | null {
  * e.g. "**$460**" → "460", "\\$460" → "460", "243." → "243"
  */
 function cleanExtracted(s: string): string {
-  return s
+  const t = s
     .replace(/\\[()[\]]/g, '')   // inline-math delimiters \( \) \[ \]
     .replace(/\*\*/g, '')        // markdown bold
     .replace(/^\\\$/g, '')       // LaTeX dollar \$
     .replace(/^\$/g, '')         // plain dollar $
-    .replace(/^[€£¥₹₽]/u, '')   // other currency
-    .replace(/[.,;:!?)\]]+$/, '') // trailing punctuation (keep leading minus; } kept for LaTeX)
-    .trim();
+    .replace(/^[€£¥₹₽]/u, '');  // other currency
+  return stripTrailingPunctuation(t).trim();
+}
+
+/**
+ * Drop trailing sentence punctuation, and a trailing `)` or `]` only when it
+ * closes nothing — "42)." → "42", but "(1, 2, 3)" and "sin(x)" keep their
+ * closing bracket. `}` is never stripped (LaTeX).
+ */
+function stripTrailingPunctuation(s: string): string {
+  let t = s;
+  for (;;) {
+    const last = t[t.length - 1];
+    if (last !== undefined && '.,;:!?'.includes(last)) {
+      t = t.slice(0, -1);
+      continue;
+    }
+    if (last === ')' || last === ']') {
+      const open = last === ')' ? '(' : '[';
+      if (t.split(open).length < t.split(last).length) {
+        t = t.slice(0, -1);
+        continue;
+      }
+    }
+    return t;
+  }
 }
 
 /**

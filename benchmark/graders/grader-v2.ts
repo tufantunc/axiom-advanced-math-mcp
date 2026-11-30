@@ -3,6 +3,16 @@ import type { AnswerKind } from './normalizer.js';
 import { extractRHS } from './extract-rhs.js';
 import { generateCandidates } from './candidates.js';
 import { bareCommaList } from './bare-list.js';
+import {
+  alignTuples,
+  groundTuple,
+  isNonzeroConstant,
+  loneVariableRHS,
+  matchLabel,
+  predictedTuple,
+  splitEquation,
+  splitImplicitProducts,
+} from './answer-forms.js';
 
 export interface GradeResultV2 {
   match: boolean;
@@ -17,7 +27,10 @@ export interface GradeResultV2 {
     | 'conditional'
     | 'symbolic'
     | 'none'
-    | 'equation-rhs-match';
+    | 'equation-rhs-match'
+    | 'tuple'
+    | 'label'
+    | 'equation';
 }
 
 const NUMERIC_TOLERANCE = 1e-6;
@@ -195,6 +208,26 @@ export function gradeV2(
     }
   }
 
+  // Stage 4b: ordered tuple / matrix, element by element
+  const tuplePairs = tupleLeafPairs(predicted, ground);
+  if (tuplePairs && tuplePairs.every(([pl, gl]) => gradeV2(pl, gl, opts).match)) {
+    return finish(true, 'tuple-equal', 'expression', 'tuple');
+  }
+
+  // Stage 4c: classification label ("saddle point" names the label "saddle")
+  const label = matchLabel(predicted, ground);
+  if (label !== null) {
+    return label
+      ? finish(true, 'label-match', g.kind, 'label')
+      : finish(false, 'label-mismatch', g.kind, 'none');
+  }
+
+  // Stage 4d: "z = E" names the asked quantity; grade E against an expression ground
+  const rhs = g.kind === 'expression' ? loneVariableRHS(predicted, g.canonical) : null;
+  if (rhs !== null && gradeV2(rhs, ground, opts).match) {
+    return finish(true, 'lone-variable-rhs', g.kind, 'equation');
+  }
+
   // Stage 5: interval match (incl. conditional → interval lift)
   const pI = parseInterval(p.canonical) ?? conditionalToInterval(p.canonical);
   const gI = parseInterval(g.canonical) ?? conditionalToInterval(g.canonical);
@@ -210,6 +243,17 @@ export function gradeV2(
   }
 
   return finish(false, 'no-match', g.kind, 'none');
+}
+
+/**
+ * Leaf pairs of an ordered tuple or matrix answer, in order, or null when the
+ * ground is not one or the predicted answer has another shape.
+ */
+function tupleLeafPairs(predicted: string, ground: string): Array<[string, string]> | null {
+  const g = groundTuple(ground);
+  if (!g) return null;
+  const p = predictedTuple(predicted);
+  return p ? alignTuples(p, g) : null;
 }
 
 /**
@@ -257,9 +301,28 @@ export async function gradeV2Async(
 
   if (!opts.giacEval) return sync;
 
+  const tuplePairs = tupleLeafPairs(predicted, ground);
+  if (tuplePairs) {
+    for (const [pl, gl] of tuplePairs) {
+      if (!(await gradeV2Async(pl, gl, opts)).match) return sync;
+    }
+    return finish(true, 'tuple-equal', 'expression', 'tuple');
+  }
+
   const g = normalize(ground);
   if (!g.canonical) return sync;
   if (g.kind === 'set' || g.kind === 'interval') return sync;
+
+  if (g.kind === 'expression') {
+    const rhs = loneVariableRHS(predicted, g.canonical);
+    if (rhs !== null && (await gradeV2Async(rhs, ground, opts)).match) {
+      return finish(true, 'lone-variable-rhs', g.kind, 'equation');
+    }
+  }
+
+  if (await equationsEquivalent(predicted, ground, opts.giacEval)) {
+    return finish(true, 'equation-equivalent', g.kind, 'equation');
+  }
 
   const v3 = process.env.AXIOM_GRADER_V3 === '1' && !opts._skipV3;
   const candidates = v3
@@ -272,19 +335,52 @@ export async function gradeV2Async(
     if (p.kind === 'scalar' && g.kind === 'scalar') continue;
     if (p.kind === 'set' || p.kind === 'interval') continue;
 
-    const expr = `simplify((${p.canonical}) - (${g.canonical}))`;
-    let result: string | null;
-    try {
-      result = await opts.giacEval(expr);
-    } catch {
-      continue;
-    }
-    if (result === null) continue;
-
-    const trimmed = result.trim().replace(/\s+/g, '');
-    if (trimmed === '0' || trimmed === '0.0') {
-      return finish(true, 'symbolic-equivalence', g.kind, 'symbolic');
+    // `6xy^2` reaches Giac as `6x*y^2`, not as 6 times a name `xy`.
+    const forms = new Set([p.canonical, splitImplicitProducts(p.canonical, g.canonical)]);
+    for (const form of forms) {
+      const result = await tryGiac(opts.giacEval, `simplify((${form}) - (${g.canonical}))`);
+      if (result === null) continue;
+      const trimmed = result.trim().replace(/\s+/g, '');
+      if (trimmed === '0' || trimmed === '0.0') {
+        return finish(true, 'symbolic-equivalence', g.kind, 'symbolic');
+      }
     }
   }
   return sync;
+}
+
+async function tryGiac(
+  giacEval: (expr: string) => Promise<string | null>,
+  expr: string
+): Promise<string | null> {
+  try {
+    return await giacEval(expr);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Two equations `L1 = R1` and `L2 = R2` state the same thing when
+ * (L1 - R1) / (L2 - R2) simplifies to a nonzero constant: `2x + 2y - z = 2`
+ * and `z = 2x + 2y - 2` give -1, `2z = 0` and `z = 0` give 2. A ratio that
+ * keeps a variable (`x = 1` vs `x^2 = 1`) or is 0 is not the same equation.
+ */
+async function equationsEquivalent(
+  predicted: string,
+  ground: string,
+  giacEval: (expr: string) => Promise<string | null>
+): Promise<boolean> {
+  const ge = splitEquation(ground);
+  const pe = splitEquation(predicted);
+  if (!ge || !pe) return false;
+  const gl = normalize(ge.lhs).canonical;
+  const gr = normalize(ge.rhs).canonical;
+  if (!gl || !gr) return false;
+  const gAll = `${gl}=${gr}`;
+  const pl = splitImplicitProducts(normalize(pe.lhs).canonical, gAll);
+  const pr = splitImplicitProducts(normalize(pe.rhs).canonical, gAll);
+  if (!pl || !pr) return false;
+  const result = await tryGiac(giacEval, `simplify(((${pl})-(${pr}))/((${gl})-(${gr})))`);
+  return result !== null && isNonzeroConstant(result);
 }
