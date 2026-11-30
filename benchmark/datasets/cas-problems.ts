@@ -238,7 +238,7 @@ const CAS_PROBLEMS: CASProblem[] = [
     problem: 'Compute the limit of x * ln(x) as x approaches 0 from the right.',
     answer: '0',
     category: 'limits',
-    compute_hint: 'limit(x*ln(x), x, 0, +)',
+    compute_hint: 'limit(x*ln(x), x, 0, 1)',
   },
   {
     problem: 'Find the limit of (x^2 - 4)/(x - 2) as x approaches 2.',
@@ -251,28 +251,28 @@ const CAS_PROBLEMS: CASProblem[] = [
   // ODE (5 quick / 20 full)
   // ═══════════════════════════════════════════════════════════════════════
   {
-    problem: "Solve the ODE y' = 2x.",
-    answer: 'x^2',
+    problem: "Solve the ODE y' = 2x with y(0) = 1.",
+    answer: 'x^2+1',
     category: 'ode',
-    compute_hint: "desolve(y'=2*x, x, y)",
+    compute_hint: "desolve([y'=2*x, y(0)=1], x, y)",
   },
   {
-    problem: "Solve the ODE y' = y.",
-    answer: 'C*exp(x)',
+    problem: "Solve the ODE y' = y with y(0) = 2.",
+    answer: '2*exp(x)',
     category: 'ode',
-    compute_hint: "desolve(y'=y, x, y)",
+    compute_hint: "desolve([y'=y, y(0)=2], x, y)",
   },
   {
-    problem: "Solve y'' + y = 0.",
-    answer: 'C_0*cos(x)+C_1*sin(x)',
+    problem: "Solve y'' + y = 0 with y(0) = 1 and y'(0) = 2.",
+    answer: 'cos(x)+2*sin(x)',
     category: 'ode',
-    compute_hint: "desolve(y''+y=0, x, y)",
+    compute_hint: "desolve([y''+y=0, y(0)=1, y'(0)=2], x, y)",
   },
   {
-    problem: "Solve y' + y = e^x.",
-    answer: 'exp(x)/2',
+    problem: "Solve y' + y = e^x with y(0) = 1.",
+    answer: '(exp(x)+exp(-x))/2',
     category: 'ode',
-    compute_hint: "desolve(y'+y=exp(x), x, y)",
+    compute_hint: "desolve([y'+y=exp(x), y(0)=1], x, y)",
   },
   {
     problem: "Solve y' = -2y with y(0) = 3.",
@@ -292,13 +292,13 @@ const CAS_PROBLEMS: CASProblem[] = [
   },
   {
     problem: 'Find the eigenvalues of the matrix [[2,1],[1,2]].',
-    answer: '1,3',
+    answer: '{1,3}',
     category: 'linear_algebra',
     compute_hint: 'eigenvals([[2,1],[1,2]])',
   },
   {
     problem: 'Compute the determinant of [[1,0,2],[3,1,0],[0,2,1]].',
-    answer: '-5',
+    answer: '13',
     category: 'linear_algebra',
     compute_hint: 'det([[1,0,2],[3,1,0],[0,2,1]])',
   },
@@ -316,7 +316,7 @@ const CAS_PROBLEMS: CASProblem[] = [
   },
   {
     problem: 'Find the eigenvalues of [[4,1],[2,3]].',
-    answer: '2,5',
+    answer: '{2,5}',
     category: 'linear_algebra',
     compute_hint: 'eigenvals([[4,1],[2,3]])',
   },
@@ -340,7 +340,7 @@ const CAS_PROBLEMS: CASProblem[] = [
   },
   {
     problem: 'Find the eigenvalues of [[0,1],[-1,0]].',
-    answer: 'i,-i',
+    answer: '{i,-i}',
     category: 'linear_algebra',
     compute_hint: 'eigenvals([[0,1],[-1,0]])',
   },

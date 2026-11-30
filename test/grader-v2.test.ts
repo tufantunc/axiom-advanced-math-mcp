@@ -144,47 +144,45 @@ describe('gradeV2 — symbolic equivalence', () => {
   });
 });
 
-describe('gradeV2 — v3 equation-RHS stage', () => {
+describe('gradeV2 — residue-candidate stage (default)', () => {
   it('matches when predicted is equation-form and ground is plain RHS', () => {
-    process.env.AXIOM_GRADER_V3 = '1';
-    const r = gradeV2(
-      '\\sin(x) = x - x^3/6 + x^5/120',
-      'x - x^3/6 + x^5/120'
-    );
+    const r = gradeV2('\\sin(x) = x - x^3/6 + x^5/120', 'x - x^3/6 + x^5/120');
     expect(r.match).toBe(true);
-    delete process.env.AXIOM_GRADER_V3;
   });
 
   it('matches when ground is equation-form and predicted is plain RHS', () => {
-    process.env.AXIOM_GRADER_V3 = '1';
-    const r = gradeV2(
-      '2*x+1',
-      'f(x) = 2*x+1'
-    );
-    expect(r.match).toBe(true);
-    delete process.env.AXIOM_GRADER_V3;
+    expect(gradeV2('2*x+1', 'f(x) = 2*x+1').match).toBe(true);
   });
 
   it('rejects bare variable assignment as equation', () => {
-    process.env.AXIOM_GRADER_V3 = '1';
-    // "x = 5" has trivial LHS — should NOT be treated as equation form by v3.
-    // Other v2 stages may still match it; we only assert v3 didn't fire.
+    // "x = 5" has trivial LHS — should NOT be treated as equation form.
+    // Other v2 stages may still match it; we only assert the RHS stage didn't fire.
     const r = gradeV2('x = 5', '5');
     if (r.match) {
       expect(r.method).not.toBe('equation-rhs-match');
     }
-    delete process.env.AXIOM_GRADER_V3;
   });
 
-  it('does not fire when AXIOM_GRADER_V3 is unset', () => {
-    delete process.env.AXIOM_GRADER_V3;
-    const r = gradeV2(
-      '\\sin(x) = x - x^3/6 + x^5/120',
-      'x - x^3/6 + x^5/120'
-    );
-    // Without the flag, this should NOT match (the strings are different,
-    // and v2's other stages don't extract RHS).
-    expect(r.match).toBe(false);
+  it('drops a trailing integration constant, but keeps a wrong antiderivative wrong', () => {
+    expect(gradeV2('x^2 + C', 'x^2').match).toBe(true);
+    expect(gradeV2('y = x^2 + C', 'x^2').match).toBe(true);
+    expect(gradeV2('x^3 + C', 'x^2').match).toBe(false);
+    expect(gradeV2('2x^2 + C', 'x^2').match).toBe(false);
+  });
+
+  it('keeps a constant that the ground itself carries', () => {
+    // The ground names C, so the model's C is part of the answer, not notation.
+    expect(gradeV2('e^x + C', 'C*exp(x)').match).toBe(false);
+  });
+
+  it('drops a big-O tail, but not a wrong coefficient', () => {
+    expect(gradeV2('1 + x + x^2/2 + O(x^3)', '1+x+x^2/2').match).toBe(true);
+    expect(gradeV2('1 + x + x^2/3 + O(x^3)', '1+x+x^2/2').match).toBe(false);
+  });
+
+  it("reads labelled eigenvalues in the ground's order", () => {
+    expect(gradeV2('\\lambda_1 = 1, \\quad \\lambda_2 = 3', '1,3').match).toBe(true);
+    expect(gradeV2('\\lambda_1 = 1, \\quad \\lambda_2 = 4', '1,3').match).toBe(false);
   });
 });
 
@@ -206,8 +204,42 @@ describe('gradeV2 — v3 bare-comma-list stage', () => {
   it('does not fire when AXIOM_GRADER_V3 is unset', () => {
     delete process.env.AXIOM_GRADER_V3;
     const r = gradeV2('i,-i', '-i,i');
-    // Without v3, bare comma lists are treated as expressions and string-compared.
-    // i,-i and -i,i are different strings.
+    // Without v3, a bare comma list against a bare ground stays ordered:
+    // `1, 2` may be a sequence, and i,-i and -i,i are different strings.
     expect(r.match).toBe(false);
+  });
+});
+
+describe('gradeV2 — bare list against a ground written as a set', () => {
+  it('reads the predicted list as unordered when the ground is {…}', () => {
+    delete process.env.AXIOM_GRADER_V3;
+    expect(gradeV2('5, 2', '{2,5}').match).toBe(true);
+    expect(gradeV2('-i, i', '{i,-i}').match).toBe(true);
+    expect(gradeV2('\\lambda = 5 \\text{ and } \\lambda = 2', '{2,5}').match).toBe(true);
+  });
+
+  it('still requires the same members', () => {
+    delete process.env.AXIOM_GRADER_V3;
+    expect(gradeV2('5, 3', '{2,5}').match).toBe(false);
+    expect(gradeV2('5', '{2,5}').match).toBe(false);
+    expect(gradeV2('2, 5, 7', '{2,5}').match).toBe(false);
+    expect(gradeV2('\\lambda = 5 \\text{ and } \\lambda = 3', '{2,5}').match).toBe(false);
+  });
+});
+
+describe('gradeV2 — bare lists in the same order (normalized, default)', () => {
+  it('matches member by member when the order is the same', () => {
+    delete process.env.AXIOM_GRADER_V3;
+    expect(gradeV2('45^\\circ,\\ 135^\\circ', '45^\\circ, 135^\\circ').match).toBe(true);
+    expect(gradeV2('45, 135', '45^\\circ, 135^\\circ').match).toBe(true);
+    expect(gradeV2('1, -2', '1,-2').match).toBe(true);
+  });
+
+  it('keeps order and members strict without a set ground', () => {
+    delete process.env.AXIOM_GRADER_V3;
+    expect(gradeV2('135^\\circ, 45^\\circ', '45^\\circ, 135^\\circ').match).toBe(false);
+    expect(gradeV2('-2, 1', '1,-2').match).toBe(false);
+    expect(gradeV2('1, -3', '1,-2').match).toBe(false);
+    expect(gradeV2('1, -2, 3', '1,-2').match).toBe(false);
   });
 });

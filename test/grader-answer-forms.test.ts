@@ -213,3 +213,31 @@ describe('extraction keeps a closing bracket that closes something', () => {
     expect(extractModelAnswer(text)).toBe(expected);
   });
 });
+
+describe('CAS answer forms (glm-5.4 CAS misses, 2026-11-30)', () => {
+  it.each([
+    ['e^{3x}\\left(3\\cos(x) - \\sin(x)\\right)', '3*exp(3*x)*cos(x)-exp(3*x)*sin(x)'],
+    ['e^x(x+1)', 'exp(x)+x*exp(x)'],
+    ['\\frac{1}{2}e^{2x} + C', 'exp(2*x)/2'],
+    ['e^x(x^2 - 2x + 2) + C', '(x^2-2*x+2)*exp(x)'],
+    ['\\frac{1}{2}x^{2}\\ln x-\\frac{1}{4}x^{2}+C', 'x^2*ln(x)/2-x^2/4'],
+    ['\\lambda_1 = 3, \\; \\lambda_2 = 1', '{1,3}'],
+    ['\\lambda = 1 \\text{ or } \\lambda = 3', '{1,3}'],
+    ['2 \\text{ and } 5', '{2,5}'],
+    ['\\lambda = i \\text{ or } \\lambda = -i', '{i,-i}'],
+    ['2 \\text{ or } 5', '2,5'],
+  ])('%s matches %s', async (predicted, ground) => {
+    expect(await grades(predicted, ground)).toBe(true);
+  });
+
+  it.each([
+    ['e^x(x+2)', 'exp(x)+x*exp(x)'],
+    ['\\frac{1}{3}e^{2x} + C', 'exp(2*x)/2'],
+    ['2 \\text{ and } 4', '{2,5}'],
+    ['2 \\text{ and } 5 \\text{ and } 7', '{2,5}'],
+    ['\\lambda = 5 \\text{ or } \\lambda = 2', '2,5'],
+    ['x = 2 \\text{ or } 5', '{2,5}'],
+  ])('%s does not match %s', async (predicted, ground) => {
+    expect(await grades(predicted, ground)).toBe(false);
+  });
+});

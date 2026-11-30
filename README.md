@@ -426,7 +426,7 @@ npm run math:quick:zai     # MATH L3-L5 quick (150 problems, ~75 min)
 ### Optional ablation features (off by default)
 
 - `--features=output-hygiene` — tool output post-processing (Unicode normalize, optional simplify, silent-failure warning). Marginal +1pp on CAS in live measurement.
-- `--features=grader-v3` — equation-RHS extraction + bare-comma-list set match. Marginal +1pp on CAS.
+- `--features=grader-v3` — reads any bare comma list (`5, 2`) as an unordered set. Without it, that happens only when the expected answer is written as a set (`{2,5}`). The residue rewrites this flag used to gate (`+ C`, `y = …`, `λ = …` labels, `O(x^n)` tails, `ln|x|`) now run by default.
 - `--features=self-consistency` — N=3 majority voting (variance reduction; 3× cost; no accuracy gain on CAS).
 
 Example:

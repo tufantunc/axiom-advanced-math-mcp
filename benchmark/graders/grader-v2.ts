@@ -39,8 +39,8 @@ export interface GradeOptions {
   /** Optional Giac evaluator. Returns null if Giac timed out or errored.
    *  When absent, symbolic equivalence is skipped. */
   giacEval?: (expr: string) => Promise<string | null>;
-  /** Internal: skip the v3 equation-RHS stage on recursive grader calls to avoid loops. */
-  _skipV3?: boolean;
+  /** Internal: skip the residue-candidate stage on recursive grader calls to avoid loops. */
+  _skipCandidates?: boolean;
 }
 
 /** Split a comma-separated list at top level (depth 0). */
@@ -147,26 +147,6 @@ export function gradeV2(
     return finish(true, 'exact-string-match', 'scalar', 'exact');
   }
 
-  // v3 candidate stage — only when flag set, and skip on recursive calls.
-  if (process.env.AXIOM_GRADER_V3 === '1' && !opts._skipV3) {
-    const innerOpts: GradeOptions = { ...opts, _skipV3: true };
-    for (const cand of generateCandidates(predicted, ground).slice(1)) {
-      const r = gradeV2(cand.value, ground, innerOpts);
-      if (r.match) {
-        return cand.viaEquationRHS
-          ? { ...r, method: 'equation-rhs-match' as GradeResultV2['method'] }
-          : r;
-      }
-    }
-    const gRHS = extractRHS(ground);
-    if (gRHS !== null) {
-      const r = gradeV2(predicted, gRHS, innerOpts);
-      if (r.match) {
-        return { ...r, method: 'equation-rhs-match' as GradeResultV2['method'] };
-      }
-    }
-  }
-
   const p = normalize(predicted);
   const g = normalize(ground);
 
@@ -191,11 +171,14 @@ export function gradeV2(
   // the canonical collapses all whitespace, eating the spaces around "or".
   const pSetRaw = extractSetFromInput(predicted);
   const gSetRaw = extractSetFromInput(ground);
+  // A bare comma list is read as unordered only when the ground is written as a
+  // set (`{2,5}`): elsewhere `1, 2` may be an ordered answer. AXIOM_GRADER_V3=1
+  // (`--features=grader-v3`) lifts that guard on both sides.
   const v3 = process.env.AXIOM_GRADER_V3 === '1';
   const pSet = pSetRaw
     ?? setMembers(p.canonical)
     ?? conditionalToSet(predicted.trim())
-    ?? (v3 ? bareCommaList(predicted.trim()) : null);
+    ?? (v3 || gSetRaw !== null ? bareCommaList(predicted.trim()) : null);
   const gSet = gSetRaw
     ?? setMembers(g.canonical)
     ?? conditionalToSet(ground.trim())
@@ -242,7 +225,40 @@ export function gradeV2(
     }
   }
 
-  return finish(false, 'no-match', g.kind, 'none');
+  return candidateMatch(predicted, ground, opts) ?? finish(false, 'no-match', g.kind, 'none');
+}
+
+/**
+ * Residue-candidate stage, tried only after every direct stage failed:
+ * re-grade sound rewrites of the predicted answer (`+ C`, `y = …`, `λ = …`
+ * labels, `O(x^n)` tails, `ln|x|`, a trailing `x ≠ 1`), and the ground's own
+ * right-hand side when it is written as an equation. Each candidate is graded
+ * against the unchanged ground, so a rewrite only drops notation and never
+ * turns a wrong value right. Skipped on recursive calls.
+ */
+function candidateMatch(
+  predicted: string,
+  ground: string,
+  opts: GradeOptions
+): GradeResultV2 | null {
+  if (opts._skipCandidates) return null;
+  const innerOpts: GradeOptions = { ...opts, _skipCandidates: true };
+  for (const cand of generateCandidates(predicted, ground).slice(1)) {
+    const r = gradeV2(cand.value, ground, innerOpts);
+    if (r.match) {
+      return cand.viaEquationRHS
+        ? { ...r, method: 'equation-rhs-match' as GradeResultV2['method'] }
+        : r;
+    }
+  }
+  const gRHS = extractRHS(ground);
+  if (gRHS !== null) {
+    const r = gradeV2(predicted, gRHS, innerOpts);
+    if (r.match) {
+      return { ...r, method: 'equation-rhs-match' as GradeResultV2['method'] };
+    }
+  }
+  return null;
 }
 
 /**
@@ -287,9 +303,9 @@ function finish(
 
 /**
  * Async variant: same as gradeV2 but adds a symbolic-equivalence stage via
- * Giac when an evaluator is provided. With grader-v3 enabled, the symbolic
- * attempt runs over the full candidate list — residue/RHS-transformed
- * candidates reach simplify((p)-(g)) too, not just the raw string.
+ * Giac when an evaluator is provided. The symbolic attempt runs over the full
+ * candidate list — residue/RHS-transformed candidates reach simplify((p)-(g))
+ * too, not just the raw string.
  */
 export async function gradeV2Async(
   predicted: string,
@@ -324,8 +340,7 @@ export async function gradeV2Async(
     return finish(true, 'equation-equivalent', g.kind, 'equation');
   }
 
-  const v3 = process.env.AXIOM_GRADER_V3 === '1' && !opts._skipV3;
-  const candidates = v3
+  const candidates = !opts._skipCandidates
     ? generateCandidates(predicted, ground)
     : [{ value: predicted, viaEquationRHS: false }];
 

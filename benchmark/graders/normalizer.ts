@@ -66,8 +66,8 @@ function latexToPlain(s: string): string {
   r = r.replace(/\\mathrm\{([^}]*)\}/g, '$1');
   r = r.replace(/\\mathbf\{([^}]*)\}/g, '$1');
   r = r.replace(/\\displaystyle\b/g, '');
-  // Drop spacing macros: \, \; \: \!
-  r = r.replace(/\\[,;:!]/g, '');
+  // Drop spacing macros: \, \; \: \! and the control space "\ "
+  r = r.replace(/\\[,;:! ]/g, '');
   r = r.replace(/\\\\/g, '');
   // \% is an escaped literal percent — preserve it as %
   r = r.replace(/\\%/g, '%');
@@ -115,8 +115,11 @@ export function normalize(input: string): NormalizedAnswer {
     `exp(${ex.startsWith('(') ? ex.slice(1, -1) : ex})`
   );
 
-  // Collapse whitespace
-  const canonical = s.replace(/\s+/g, '');
+  // Collapse whitespace, then write a product that follows a closing paren:
+  // "exp(x)(x+1)" → "exp(x)*(x+1)", "(1)/(2)exp(2x)" → "(1)/(2)*exp(2x)".
+  // Giac reads "exp(x)(x+1)" as applying exp(x) to x+1, and the symbolic stage
+  // then answers nonsense instead of 0.
+  const canonical = s.replace(/\s+/g, '').replace(/\)(?=[A-Za-z(])/g, ')*');
 
   const decimal = tryEval(canonical);
   // is_exact holds only when the decimal IS the exact value — not a float

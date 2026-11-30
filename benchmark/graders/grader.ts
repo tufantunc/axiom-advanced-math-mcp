@@ -14,8 +14,10 @@ export interface GradeResult {
 /**
  * Grade a model's response against the ground truth using grader-v2.
  *
- * v2's pipeline (exact → normalized → numeric → set → interval → symbolic-equiv,
- * plus optional v3 stages when AXIOM_GRADER_V3=1) is the production grader.
+ * v2's pipeline (exact → normalized → numeric → set → tuple → label → interval
+ * → symbolic-equiv, each also tried on residue candidates of the predicted
+ * answer; AXIOM_GRADER_V3=1 adds unordered bare-list matching) is the
+ * production grader.
  * This function maps v2's method enum to v1's enum so existing report
  * consumers continue to work.
  *
