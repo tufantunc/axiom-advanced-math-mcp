@@ -118,6 +118,11 @@ export interface EvaluatedResponse {
   verification?: VerificationResult;
   result: string;
   /**
+   * The command the engine evaluated, as the `Command:` line prints it: what
+   * verify hands back to the engine for a call it read through compute.
+   */
+  command?: string;
+  /**
    * The order of each series remainder the engine printed, read before
    * stripOrderTerm cut it off — present only when it printed one. The cut
    * keeps the answer readable and loses the one fact that says whether the
@@ -206,6 +211,11 @@ export async function evalWithLatex(options: EvalOptions): Promise<EvaluatedResp
       methodNote,
       ...(notes ? { notes } : {}),
     }),
-    { verification, result, ...(remainderOrders ? { seriesRemainderOrders: remainderOrders } : {}) }
+    {
+      verification,
+      result,
+      command: giacExpr,
+      ...(remainderOrders ? { seriesRemainderOrders: remainderOrders } : {}),
+    }
   );
 }

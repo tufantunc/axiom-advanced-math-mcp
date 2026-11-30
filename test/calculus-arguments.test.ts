@@ -129,8 +129,15 @@ describe('calculus arguments — a misread call is refused', () => {
     ['diff(sin(x), x, -1)', order('differentiate', '-1')],
     ['diff(sin(x), x, 0)', order('differentiate', '0')],
     ['diff(sin(x), x, 2.5)', order('differentiate', '2.5')],
-    // A mixed partial answered the first partial alone.
-    ['diff(x^2*y^3, x, y)', order('differentiate', 'y')],
+    // A symbolic order answered the first derivative alone. A name after the
+    // variable is now a variable of its own (test/derivative-calls.test.ts),
+    // and one the expression does not have is refused.
+    [
+      'diff(x^3, x, n)',
+      'differentiate by n, which the expression does not have — diff(f, x, n) differentiates ' +
+        'by each of x, n in turn; for a derivative of higher order give the order as a ' +
+        'positive integer, as in diff(f, x, 2)',
+    ],
     ['diff(x^3, x$0)', order('differentiate', '0')],
     [
       `diff(1/x, x, ${MAX_CALCULUS_ORDER + 1})`,
@@ -139,8 +146,8 @@ describe('calculus arguments — a misread call is refused', () => {
     ['diff(x^3, x$2, 2)', 'diff is given the order twice — write diff(f, x, 2) or diff(f, x$2)'],
     [
       'diff(x^2, x, 2, 3)',
-      'diff takes an expression, a variable and an optional order, as in diff(sin(x), x, 2) — ' +
-        'got 4 arguments',
+      'diff takes an expression, a variable and an optional order, as in diff(sin(x), x, 2), ' +
+        'or variables to differentiate by in turn, as in diff(f, x, y) — got 4 arguments',
     ],
     // A symbolic order answered the default order 5.
     ['taylor(sin(x), x, 0, n)', order('taylor', 'n')],

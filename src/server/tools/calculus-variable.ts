@@ -295,8 +295,12 @@ export async function resolveVariable(
   const resolved = await resolveGuessedVariable(operation, args);
   if ('error' in resolved) return resolved;
   const variable = resolved.args.variable;
+  // A derivative by several variables in turn, `diff(f, x, y)`, has every
+  // name checked, in the list form the probe reads.
+  const partials = resolved.args.partials;
+  const symbols = Array.isArray(partials) ? `[${partials.join(',')}]` : variable;
   const refusal =
     (args.variable_guessed === true ? nameRefusal(operation, String(variable)) : null) ??
-    (await variableValueRefusal(operation, variable));
+    (await variableValueRefusal(operation, symbols));
   return refusal ? { error: refusal } : resolved;
 }

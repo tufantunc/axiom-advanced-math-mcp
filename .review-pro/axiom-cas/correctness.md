@@ -28,6 +28,13 @@ extends: core/skills/correctness/SKILL.md
 - **Verification asymmetry.** `verify` exists to independently check `compute`.
   If a change makes `verify` reuse `compute`'s own result or its parsing helpers
   for the same claim, the check becomes circular and stops being evidence.
+- **A call compute reads, handed to the engine as typed.** compute's router
+  reads spellings Giac does not (`derivative(`, `differentiate(`, `diff(f, x$2)`,
+  `taylor`'s point and order) and bounds what each costs. A `verify` side must
+  have every such call read through compute wherever it sits in the side, and
+  the engine must get compute's command, never the caller's text. Reading only
+  a side that was one call let `1+diff(f, x, 15)` reach the engine unbounded,
+  and `derivative(x^2, x) = 2*x` verified FALSE.
 
 - **Scraping human-readable output for a value.** `-q` and `--json` must read a
   typed field from a structured envelope; a regex over `Verified: TRUE ✓` or over

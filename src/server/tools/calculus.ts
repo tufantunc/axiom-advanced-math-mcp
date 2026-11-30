@@ -29,6 +29,11 @@ import {
 import { DEFAULT_TAYLOR_ORDER, taylorAnswer } from './taylor-answer.js';
 import { definiteIntegralRefusal } from './definite-integral.js';
 import { derivativeCostRefusal } from './derivative-cost.js';
+import {
+  successiveCommand,
+  successiveCostRefusal,
+  successivePartials,
+} from './successive-derivative.js';
 
 /** Giac's spelling of a limit's direction: from the right, from the left, both sides. */
 type GiacLimitDirection = '1' | '-1' | '0';
@@ -55,6 +60,8 @@ function buildSimpleCommand(operation: string, args: Record<string, unknown>): s
     case 'differentiate': {
       const expr = args.expression as string;
       const v = args.variable as string;
+      const partials = successivePartials(args);
+      if (partials) return successiveCommand(expr, partials);
       const ord = args.order === undefined ? 1 : Number(args.order);
       if (ord > 1) return `diff(${expr},${v},${ord})`;
       return `diff(${expr},${v})`;
@@ -202,7 +209,30 @@ function calculusArgsRefusal(operation: string, args: Record<string, unknown>): 
 }
 
 function validateDifferentiate(args: Record<string, unknown>): string | null {
+  const partials = successivePartials(args);
+  if (partials) return partialsRefusal(args, partials);
   return calculusArgsRefusal('differentiate', args) ?? orderRefusal('differentiate', args.order);
+}
+
+/**
+ * The checks on a derivative by several variables in turn, `diff(f, x, y)`:
+ * the call's shape, then every name as a single variable is checked, then
+ * their number, which is the derivative's order and bounded as one.
+ */
+function partialsRefusal(args: Record<string, unknown>, partials: string[]): string | null {
+  if (typeof args.argument_refusal === 'string') return args.argument_refusal;
+  if (!args.expression) return "'expression' is required for differentiate";
+  for (const name of partials) {
+    const refusal = variableRefusal('differentiate', name);
+    if (refusal) return refusal;
+  }
+  if (partials.length > MAX_CALCULUS_ORDER) {
+    return (
+      `differentiate by ${partials.length} variables in turn is a derivative of order ` +
+      `${partials.length}, more than the ${MAX_CALCULUS_ORDER} this computes`
+    );
+  }
+  return null;
 }
 
 function validateIntegrate(args: Record<string, unknown>): string | null {
@@ -885,7 +915,10 @@ export async function calculusOutcome(input: Record<string, unknown>): Promise<C
   }
 
   if (operation === 'differentiate') {
-    const costly = await singleVariableCostRefusal(args);
+    const partials = successivePartials(args);
+    const costly = partials
+      ? await successiveCostRefusal(String(args.expression), partials)
+      : await singleVariableCostRefusal(args);
     if (costly !== undefined) return formatErrorResponse(costly);
   }
 
