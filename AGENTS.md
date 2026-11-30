@@ -128,7 +128,7 @@ LOCAL_BASE_URL=http://localhost:11434/v1 tsx index.ts --quick --local --model ll
 
 Optional opt-in flags (see README "Optional ablation features"):
 - `--features=output-hygiene`
-- `--features=grader-v3`
+- `--features=grader-v3` (now only unordered bare-list matching; the residue rewrites are default)
 - `--features=self-consistency`
 
 **Removed flags** (silent no-op for backwards-compat):

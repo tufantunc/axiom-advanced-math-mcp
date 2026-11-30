@@ -10,7 +10,7 @@ import {
   stripValueLabels,
 } from '../benchmark/graders/answer-residue.js';
 
-describe('grader residue patterns (v3-gated)', () => {
+describe('grader residue patterns', () => {
   beforeAll(() => { process.env.AXIOM_GRADER_V3 = '1'; });
   afterAll(() => { delete process.env.AXIOM_GRADER_V3; });
 
@@ -28,9 +28,10 @@ describe('grader residue patterns (v3-gated)', () => {
     expect(gradeV2('\\lambda_1 = i, \\lambda_2 = i', 'i,-i').match).toBe(false);
   });
 
-  it('gating: patterns are OFF without AXIOM_GRADER_V3', () => {
+  it('patterns run by default, without AXIOM_GRADER_V3', () => {
     delete process.env.AXIOM_GRADER_V3;
-    expect(gradeV2('x + 1, \\quad x \\neq 1', 'x+1').match).toBe(false);
+    expect(gradeV2('x + 1, \\quad x \\neq 1', 'x+1').match).toBe(true);
+    expect(gradeV2('x + 2, \\quad x \\neq 1', 'x+1').match).toBe(false);
     process.env.AXIOM_GRADER_V3 = '1';
   });
 });

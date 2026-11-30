@@ -66,8 +66,8 @@ function latexToPlain(s: string): string {
   r = r.replace(/\\mathrm\{([^}]*)\}/g, '$1');
   r = r.replace(/\\mathbf\{([^}]*)\}/g, '$1');
   r = r.replace(/\\displaystyle\b/g, '');
-  // Drop spacing macros: \, \; \: \!
-  r = r.replace(/\\[,;:!]/g, '');
+  // Drop spacing macros: \, \; \: \! and the control space "\ "
+  r = r.replace(/\\[,;:! ]/g, '');
   r = r.replace(/\\\\/g, '');
   // \% is an escaped literal percent — preserve it as %
   r = r.replace(/\\%/g, '%');

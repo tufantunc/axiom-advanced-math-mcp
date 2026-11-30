@@ -1,7 +1,7 @@
 import { splitTopLevel } from '../../src/server/tools/output-cleanup.js';
 
 /**
- * Sound residue transforms for grader-v2's v3 stage. Each returns the
+ * Sound residue transforms for grader-v2's candidate stage. Each returns the
  * transformed candidate, or null when the pattern does not apply. Narrow by
  * design — the binding no-false-positive guardrail forbids anything broader.
  */
