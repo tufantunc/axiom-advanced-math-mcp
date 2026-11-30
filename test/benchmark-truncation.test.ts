@@ -1,5 +1,10 @@
-import { describe, it, expect } from 'vitest';
-import { OpenAICompatProvider } from '../benchmark/providers/openai-compat.js';
+import { describe, it, expect, vi } from 'vitest';
+
+// CI installs only the root package, not benchmark/'s dependencies, so the
+// OpenAI SDK is absent there. The tests replace the client anyway.
+vi.mock('openai', () => ({ default: class {} }));
+
+const { OpenAICompatProvider } = await import('../benchmark/providers/openai-compat.js');
 
 // A reasoning model can spend the whole max_tokens budget thinking and return
 // no text (glm-5.4: 4095 of 4096 tokens as reasoning, finish_reason "length").
@@ -10,7 +15,7 @@ type Completion = {
   usage: { prompt_tokens: number; completion_tokens: number };
 };
 
-function providerAnswering(...responses: Completion[]): OpenAICompatProvider {
+function providerAnswering(...responses: Completion[]): InstanceType<typeof OpenAICompatProvider> {
   const p = new OpenAICompatProvider({ name: 'fake', model: 'fake-1', apiKey: 'x', baseURL: 'http://127.0.0.1:9' });
   const queue = [...responses];
   (p as unknown as { client: { chat: { completions: { create: () => Promise<Completion> } } } }).client = {
