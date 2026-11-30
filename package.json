@@ -73,15 +73,15 @@
     "zod": "^4.0.0"
   },
   "devDependencies": {
-    "@modelcontextprotocol/inspector": "2.15.0",
-    "@types/node": "26.6.6",
-    "@vitest/coverage-v8": "5.1.0",
+    "@modelcontextprotocol/inspector": "2.17.0",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
     "happy-dom": "21.0.4",
-    "oxlint": "1.93.0",
+    "oxlint": "1.95.0",
     "prettier": "^3.2.4",
     "tsx": "^4.7.0",
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": ">=20.0.0"
