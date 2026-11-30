@@ -4,6 +4,7 @@ import type { BenchmarkConfig } from '../config.js';
 import type { ProblemDetail } from '../problem-detail.js';
 import { diagnoseRegression, type RegressionCause } from '../problem-detail.js';
 import { formatProvenance, type RunProvenance } from '../provenance.js';
+import { formatInterval, formatP, mcnemarExact, wilsonInterval } from './stats.js';
 
 export interface DatasetResult {
   name: string;
@@ -13,6 +14,10 @@ export interface DatasetResult {
   baselineAccuracy: number;
   toolAccuracy: number;
   delta: number;
+  /** Baseline right, tool wrong. Absent in reports written before the stats columns. */
+  regressions?: number;
+  /** Baseline wrong, tool right. */
+  improvements?: number;
 }
 
 export interface ToolStats {
@@ -112,6 +117,30 @@ function renderMarkdown(r: BenchmarkReport): string {
     );
   }
   lines.push('');
+
+  // Is the delta more than noise? Wilson intervals per condition, and an exact
+  // McNemar test on the problems exactly one condition got right.
+  const paired = r.datasets.filter(
+    (d): d is DatasetResult & { regressions: number; improvements: number } =>
+      d.regressions !== undefined && d.improvements !== undefined,
+  );
+  if (paired.length > 0) {
+    lines.push('### Significance');
+    lines.push('');
+    lines.push('| Dataset | Baseline 95% CI | +MCP 95% CI | Tool-only right | Baseline-only right | McNemar p |');
+    lines.push('|---------|-----------------|-------------|-----------------|---------------------|-----------|');
+    for (const d of paired) {
+      const p = mcnemarExact(d.regressions, d.improvements);
+      lines.push(
+        `| ${d.name} | ${formatInterval(wilsonInterval(d.baselineCorrect, d.total))} | ${formatInterval(wilsonInterval(d.toolCorrect, d.total))} | ${d.improvements} | ${d.regressions} | ${formatP(p)} |`,
+      );
+    }
+    lines.push('');
+    lines.push(
+      '_McNemar p: the chance of a split of the discordant problems at least this lopsided if the tool changed nothing. Below 0.05 is the usual bar; with few discordant problems no delta can reach it._',
+    );
+    lines.push('');
+  }
 
   // Tool usage
   if (r.toolStats.length > 0) {

@@ -126,3 +126,15 @@ export function joinedValues(s: string): string | null {
   if (parts.length < 2 || parts.some((p) => /[=<>]/.test(p) || /\s/.test(p))) return null;
   return parts.join(', ');
 }
+
+const GROUPED_INTEGER = /^(-?)(\d{1,3}(?:(?:,|\{,\}|\\,)\d{3})+)$/;
+
+/** "1,234,567" (or "1{,}234{,}567", "1\\,234\\,567") → "1234567", only when the
+ *  ground is itself a plain integer: against a list ground the commas separate
+ *  members and must stay. */
+export function stripThousandsSeparators(s: string, ground: string): string | null {
+  if (!/^-?\d+$/.test(ground.trim())) return null;
+  const m = s.trim().match(GROUPED_INTEGER);
+  if (!m) return null;
+  return m[1] + m[2].replace(/\{,\}|\\,|,/g, '');
+}

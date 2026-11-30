@@ -421,7 +421,18 @@ export OPENROUTER_API_KEY=...
 npm run cas:quick:zai      # CAS-quick (60 problems, ~30 min)
 npm run gsm8k:quick:zai    # GSM8K-quick (100 problems, ~30 min)
 npm run math:quick:zai     # MATH L3-L5 quick (150 problems, ~75 min)
+npm run compute-heavy:quick:zai  # Compute-heavy quick (40 problems)
 ```
+
+The z.ai default model is `glm-5.4`. On it, GSM8K, CAS and multivar are
+saturated (a tool-free model already scores 98–100%), so they cannot show what
+the tools add. The **compute-heavy** slice is generated from a fixed seed
+(`benchmark/datasets/compute-heavy.ts`). It covers 4x4/5x5 determinants,
+eigenvalues, rational roots of sextics, high-order Taylor coefficients,
+definite integrals and second-order IVPs to 6 decimals, 4x4 rational linear
+systems, and modular powers and digit sums. Each question is short to state,
+routine for a CAS, and long by hand. Every expected answer is computed without
+Giac and checked against Giac in `test/compute-heavy-dataset.test.ts`.
 
 ### Optional ablation features (off by default)
 

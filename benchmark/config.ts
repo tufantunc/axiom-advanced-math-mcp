@@ -13,6 +13,7 @@ export interface DatasetLimits {
   omniMath: number;
   cas: number;
   multivar: number;
+  computeHeavy: number;
 }
 
 export interface BenchmarkConfig {
@@ -33,7 +34,7 @@ export interface BenchmarkConfig {
 // Default models per provider
 const DEFAULT_MODELS: Record<ProviderName, string> = {
   anthropic: 'claude-sonnet-4-6',
-  zai: 'glm-5.1',
+  zai: 'glm-5.4',
   openrouter: 'meta-llama/llama-3.3-70b-instruct',
   local: '',
 };
@@ -47,6 +48,7 @@ const QUICK_SIZES: DatasetLimits = {
   omniMath: 50,
   cas: 60,
   multivar: 40,
+  computeHeavy: 40,
 };
 
 const FULL_SIZES: DatasetLimits = {
@@ -57,6 +59,7 @@ const FULL_SIZES: DatasetLimits = {
   omniMath: 400,
   cas: 240,
   multivar: 40,
+  computeHeavy: 80,
 };
 
 function parseMcpServerCmd(): string[] {
@@ -106,7 +109,8 @@ export function buildConfig(): BenchmarkConfig {
     args.includes('--math-l5') ||
     args.includes('--olympiad') ||
     args.includes('--cas') ||
-    args.includes('--multivar');
+    args.includes('--multivar') ||
+    args.includes('--compute-heavy');
 
   const runGsm8k = !hasDatasetFlag || args.includes('--gsm8k');
   const runMathAll = !hasDatasetFlag || args.includes('--math');
@@ -116,6 +120,7 @@ export function buildConfig(): BenchmarkConfig {
   const runOlympiad = !hasDatasetFlag || args.includes('--olympiad');
   const runCas = !hasDatasetFlag || args.includes('--cas');
   const runMultivar = !hasDatasetFlag || args.includes('--multivar');
+  const runComputeHeavy = !hasDatasetFlag || args.includes('--compute-heavy');
 
   const limits: DatasetLimits = {
     gsm8k: runGsm8k ? sizes.gsm8k : 0,
@@ -125,6 +130,7 @@ export function buildConfig(): BenchmarkConfig {
     omniMath: runOlympiad ? sizes.omniMath : 0,
     cas: runCas ? sizes.cas : 0,
     multivar: runMultivar ? sizes.multivar : 0,
+    computeHeavy: runComputeHeavy ? sizes.computeHeavy : 0,
   };
 
   // --- Mode label (used in output filenames) ----------------------------
@@ -141,6 +147,7 @@ export function buildConfig(): BenchmarkConfig {
     if (args.includes('--olympiad')) parts.push('olympiad');
     if (args.includes('--cas')) parts.push('cas');
     if (args.includes('--multivar')) parts.push('multivar');
+    if (args.includes('--compute-heavy')) parts.push('compute-heavy');
     if (isQuickSize) parts.push('quick');
     mode = parts.join('-');
   }
