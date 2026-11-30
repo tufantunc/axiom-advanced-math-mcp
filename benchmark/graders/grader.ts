@@ -57,11 +57,14 @@ function mapV2Method(v2Method: string): GradeResult['method'] {
     v2Method === 'interval' ||
     v2Method === 'conditional' ||
     v2Method === 'normalized' ||
-    v2Method === 'equation-rhs-match'
+    v2Method === 'equation-rhs-match' ||
+    v2Method === 'tuple' ||
+    v2Method === 'equation'
   ) {
     return 'symbolic';
   }
   if (v2Method === 'exact') return 'string';
+  if (v2Method === 'label') return 'string';
   return 'fallback';
 }
 

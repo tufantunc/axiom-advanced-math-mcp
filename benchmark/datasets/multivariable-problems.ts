@@ -11,12 +11,12 @@
  * - category:     for per-category breakdown reporting
  * - compute_hint: the ideal `compute` call (what a tool-using model should send)
  *
- * NOTE on grading: scalar-answer categories (vector-calculus divergence,
- * vectors-3d dot/norm/angle/distance, planes-lines-3d, volumes-3d, optimization
- * values, multiple-integrals) grade cleanly via symbolic equivalence. Categories
- * whose natural answer is a vector/matrix/point (gradient, curl, hessian,
- * jacobian, cross, midpoint, plane coefficients) depend on the grader's
- * list/matrix tolerance — read the per-category breakdown accordingly.
+ * NOTE on grading: scalar answers grade by symbolic equivalence. Vectors,
+ * points and matrices are ordered tuples — `[a, b, c]` here matches `(a, b, c)`,
+ * `\langle a, b, c \rangle` or a pmatrix, element by element, in order. A plane
+ * is an equation (`z = 0`), matched by any nonzero multiple of it
+ * (`2x + 2y - z = 2` for `z = 2*x+2*y-2`). Classification answers are one label
+ * word (`saddle`), matched by a short answer naming it and no rival label.
  */
 
 export interface MultivarProblem {
@@ -152,7 +152,7 @@ const MULTIVAR_PROBLEMS: MultivarProblem[] = [
   },
   {
     problem: 'Find the equation of the tangent plane to z = x^2 + y^2 at the point (1, 1).',
-    answer: '2*x+2*y-2',
+    answer: 'z = 2*x+2*y-2',
     category: 'optimization',
     compute_hint: 'tangent_plane(x^2+y^2, [x, y], [1, 1])',
   },
@@ -237,8 +237,8 @@ const MULTIVAR_PROBLEMS: MultivarProblem[] = [
   // M2 — Planes and lines in 3D
   // ═══════════════════════════════════════════════════════════════════════
   {
-    problem: 'Find the plane (ax + by + cz + d = 0) through the points (0,0,0), (1,0,0), (0,1,0).',
-    answer: '[0, 0, 1, 0]',
+    problem: 'Find an equation of the plane (in the form ax + by + cz + d = 0) through the points (0,0,0), (1,0,0), (0,1,0).',
+    answer: 'z = 0',
     category: 'planes-lines-3d',
     compute_hint: 'plane_from_points([0,0,0], [1,0,0], [0,1,0])',
   },

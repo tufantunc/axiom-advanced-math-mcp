@@ -85,6 +85,54 @@ export const GRADER_CASES: GraderCase[] = [
     candidate: 'x = 5',
     shouldMatch: false,
   },
+  {
+    description: 'tuple vs bracket list (multivar #23 midpoint, 2026-11-27)',
+    ground: '[1, 2, 3]',
+    candidate: '(1, 2, 3)',
+    shouldMatch: true,
+  },
+  {
+    description: 'tuple with LaTeX spacing (multivar #26 cross product, 2026-11-27)',
+    ground: '[0, 0, 1]',
+    candidate: '(0,\\, 0,\\, 1)',
+    shouldMatch: true,
+  },
+  {
+    description: 'tuple order matters — a permutation is a different vector',
+    ground: '[1, 2, 3]',
+    candidate: '(3, 2, 1)',
+    shouldMatch: false,
+  },
+  {
+    description: 'pmatrix vs nested list (multivar #4 Hessian, 2026-11-27)',
+    ground: '[[2,1],[1,2]]',
+    candidate: '\\begin{pmatrix} 2 & 1 \\\\ 1 & 2 \\end{pmatrix}',
+    shouldMatch: true,
+  },
+  {
+    description: 'degree mark (multivar #30 angle, 2026-11-27)',
+    ground: '45',
+    candidate: '45^\\circ',
+    shouldMatch: true,
+  },
+  {
+    description: 'label named in a short phrase (multivar #15 saddle, 2026-11-27)',
+    ground: 'saddle',
+    candidate: '\\text{saddle point}',
+    shouldMatch: true,
+  },
+  {
+    description: 'negated label stays a miss',
+    ground: 'saddle',
+    candidate: '\\text{not a saddle point}',
+    shouldMatch: false,
+  },
+  {
+    description: 'plane equation up to a nonzero factor (multivar #31 plane)',
+    ground: 'z = 0',
+    candidate: '2z = 0',
+    shouldMatch: true,
+  },
 ];
 
 export interface ToolCase {

@@ -5,6 +5,7 @@ import { GRADER_CASES } from './fixtures.js';
 // Mock Giac evaluator that handles the symbolic-equivalence cases used in the corpus.
 const knownSimplifies: Record<string, string> = {
   'simplify((cos(x)*x^2+sin(x)*2*x) - (2*x*sin(x)+x^2*cos(x)))': '0',
+  'simplify(((2z)-(0))/((z)-(0)))': '2',
 };
 const giacEval = async (expr: string): Promise<string | null> => knownSimplifies[expr] ?? null;
 

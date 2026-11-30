@@ -18,7 +18,7 @@ export interface NormalizedAnswer {
 /** Extract the LAST `\boxed{...}` content with balanced braces. Returns null if not present.
  *  We take the last occurrence because models typically place the final answer in the
  *  last `\boxed{}` of their response. */
-function extractBoxed(s: string): string | null {
+export function extractBoxed(s: string): string | null {
   const idx = s.lastIndexOf('\\boxed{');
   if (idx === -1) return null;
   const start = idx + '\\boxed{'.length;
@@ -52,6 +52,8 @@ function latexToPlain(s: string): string {
   r = r.replace(/\\cdot\b/g, '*').replace(/\\times\b/g, '*');
   r = r.replace(/\\div\b/g, '/');
   r = r.replace(/\\pi\b/g, 'pi');
+  // A degree mark carries no value: 45^\circ, 45^{\circ}, 45\degree → 45.
+  r = r.replace(/\^\s*\{?\s*\\circ\s*\}?|\\degree\b/g, '');
   // Known functions: insert explicit '*' when the command directly follows an
   // operand, then wrap a space-separated single-atom argument in parens.
   const FUNC_NAMES = 'arcsin|arccos|arctan|sinh|cosh|tanh|sin|cos|tan|cot|sec|csc|ln|log|exp';
@@ -91,6 +93,7 @@ export function normalize(input: string): NormalizedAnswer {
   if (boxed !== null) s = boxed;
 
   s = latexToPlain(s);
+  s = s.replace(/°/g, '');
   s = unicodeToPlain(s);
 
   // Single atomic token keeps the brace-free form (x^{2} → x^2); anything
