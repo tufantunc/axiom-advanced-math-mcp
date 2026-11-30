@@ -91,6 +91,11 @@ describe('compute-heavy answers grade as the model would write them', () => {
     ['\\boxed{10{,}876}', '10876', true],
     ['\\boxed{10{,}875}', '10876', false],
     ['\\boxed{\\frac{15066}{35}}', '15066/35', true],
+    ['\\boxed{x = -2,\\ -\\tfrac{3}{2},\\ \\tfrac{2}{3},\\ \\tfrac{4}{3}}', '{-2,-3/2,2/3,4/3}', true],
+    ['\\boxed{x = 2, \\; 4, \\; -\\tfrac{1}{2}, \\; \\tfrac{1}{3}}', '{-1/2,1/3,2,4}', true],
+    ['\\boxed{x = 0,\\ 1,\\ -1,\\ -\\frac{5}{3}}', '{-5/2,-1,0,1}', false],
+    ['\\boxed{x = 0,\\ 1,\\ -1}', '{-5/2,-1,0,1}', false],
+    ['\\boxed{x = 5}', '5', false],
   ])('%s vs %s → %s', async (response, ground, want) => {
     expect((await grade(response, ground)).correct).toBe(want);
   });

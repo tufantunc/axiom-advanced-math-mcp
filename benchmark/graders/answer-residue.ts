@@ -138,3 +138,15 @@ export function stripThousandsSeparators(s: string, ground: string): string | nu
   if (!m) return null;
   return m[1] + m[2].replace(/\{,\}|\\,|,/g, '');
 }
+
+/** "x = -2, -3/2, 2/3" → "-2, -3/2, 2/3": one leading label naming a whole list.
+ *  Only a list (two or more members, no other "="): "x = 5" stays as it is, so a
+ *  scalar answer that names its variable keeps failing against a bare value. */
+export function stripListLabel(s: string): string | null {
+  const m = s.trim().match(/^\\?[A-Za-z]+(?:_\{?\w+\}?)?\s*=\s*(.+)$/);
+  if (!m || /=/.test(m[1])) return null;
+  const parts = splitTopLevel(m[1].replace(/\\[,;:! ]/g, ' '), ',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  return parts.length >= 2 ? parts.join(', ') : null;
+}

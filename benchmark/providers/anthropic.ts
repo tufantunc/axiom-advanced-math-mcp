@@ -63,6 +63,7 @@ export class AnthropicProvider implements LLMProvider {
       inputTokens: response.usage.input_tokens,
       outputTokens: response.usage.output_tokens,
       durationMs: Date.now() - start,
+      truncated: response.stop_reason === 'max_tokens',
     };
   }
 
@@ -90,6 +91,7 @@ export class AnthropicProvider implements LLMProvider {
     let totalOutput = 0;
     const allTextParts: string[] = []; // accumulate text from ALL turns
     let turns = 0;
+    let truncated = false;
 
     for (turns = 0; turns < maxTurns; turns++) {
       const response = await this.client.messages.create({
@@ -108,6 +110,7 @@ export class AnthropicProvider implements LLMProvider {
         allTextParts.push(textBlocks.map((b) => (b as Anthropic.TextBlock).text).join('\n'));
       }
 
+      truncated = response.stop_reason === 'max_tokens';
       if (response.stop_reason !== 'tool_use') break;
 
       const toolUseBlocks = response.content.filter(
@@ -164,6 +167,7 @@ export class AnthropicProvider implements LLMProvider {
         if (textBlocks.length > 0) {
           allTextParts.push(textBlocks.map((b) => (b as Anthropic.TextBlock).text).join('\n'));
         }
+        truncated = finalResponse.stop_reason === 'max_tokens';
       }
     }
 
@@ -173,6 +177,7 @@ export class AnthropicProvider implements LLMProvider {
       turns: turns + 1,
       inputTokens: totalInput,
       outputTokens: totalOutput,
+      truncated,
       durationMs: Date.now() - start,
     };
   }

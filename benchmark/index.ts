@@ -256,6 +256,7 @@ async function main(): Promise<void> {
           method: baselineMethod,
           error: baselineError,
           response: br?.text,
+          ...(br?.truncated ? { truncated: true } : {}),
           ...(br && 'selfConsistency' in br && br.selfConsistency ? { selfConsistency: br.selfConsistency } : {}),
         },
         toolAugmented: {
@@ -266,6 +267,7 @@ async function main(): Promise<void> {
           turns,
           error: toolError,
           response: tr?.text,
+          ...(tr?.truncated ? { truncated: true } : {}),
           ...(tr && 'selfConsistency' in tr && tr.selfConsistency ? { selfConsistency: tr.selfConsistency } : {}),
         },
         regression: baselineOk && !toolOk,
@@ -318,6 +320,12 @@ async function main(): Promise<void> {
     const improvementCount = allDetails.filter(
       (d) => d.dataset === datasetName && d.improvement
     ).length;
+    const baselineTruncated = allDetails.filter(
+      (d) => d.dataset === datasetName && d.baseline.truncated
+    ).length;
+    const toolTruncated = allDetails.filter(
+      (d) => d.dataset === datasetName && d.toolAugmented.truncated
+    ).length;
 
     datasets.push({
       name: datasetName,
@@ -329,6 +337,8 @@ async function main(): Promise<void> {
       delta: (toolCorrect - baselineCorrect) / n,
       regressions: regressionCount,
       improvements: improvementCount,
+      baselineTruncated,
+      toolTruncated,
     });
 
     log(`  Baseline: ${baselineCorrect}/${n} (${((baselineCorrect / n) * 100).toFixed(1)}%)`);
@@ -337,6 +347,7 @@ async function main(): Promise<void> {
       `  Delta:    ${toolCorrect - baselineCorrect >= 0 ? '+' : ''}${toolCorrect - baselineCorrect} (${(((toolCorrect - baselineCorrect) / n) * 100).toFixed(1)}%)`
     );
     log(`  Regressions: ${regressionCount}, Improvements: ${improvementCount}`);
+    log(`  Hit max_tokens (${config.maxTokens}): baseline ${baselineTruncated}, +MCP ${toolTruncated}`);
     log(
       `  McNemar p: ${formatP(mcnemarExact(regressionCount, improvementCount))}  (95% CI baseline ${formatInterval(wilsonInterval(baselineCorrect, n))}, +MCP ${formatInterval(wilsonInterval(toolCorrect, n))})`
     );
@@ -451,6 +462,7 @@ async function main(): Promise<void> {
     model: `${config.provider}/${config.model}`,
     mode: config.mode,
     provenance: collectProvenance(config.features, config.selfConsistency),
+    maxTokens: config.maxTokens,
     totalProblems,
     datasets,
     toolStats,

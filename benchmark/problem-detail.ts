@@ -29,6 +29,7 @@ export interface ProblemDetail {
     method: string; // 'numeric' | 'string' | 'fallback'
     error?: string; // if API call threw
     response?: string; // raw model response text (for offline re-extraction)
+    truncated?: boolean; // stopped at max_tokens (a reasoning model may return no text)
     selfConsistency?: SelfConsistencyData;
   };
 
@@ -45,6 +46,7 @@ export interface ProblemDetail {
     turns: number;
     error?: string;
     response?: string; // raw model response text (for offline re-extraction)
+    truncated?: boolean; // the turn that ended the run stopped at max_tokens
     selfConsistency?: SelfConsistencyData;
   };
 

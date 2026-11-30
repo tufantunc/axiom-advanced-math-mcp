@@ -91,6 +91,7 @@ function parseMcpServerCmd(): string[] {
  *   --zai                shorthand for --provider zai
  *   --openrouter         shorthand for --provider openrouter
  *   --model <name>       model override
+ *   --max-tokens <n>     per-response output cap, both conditions (default 4096)
  */
 export function buildConfig(): BenchmarkConfig {
   const args = process.argv.slice(2);
@@ -180,6 +181,19 @@ export function buildConfig(): BenchmarkConfig {
     model = args[modelIdx + 1];
   }
 
+  // --- Output budget ---------------------------------------------------
+  // --max-tokens N: per-response output cap, for both conditions. A reasoning
+  // model can spend all of it thinking and return nothing; the report counts
+  // those answers as truncated.
+  let maxTokens = 4096;
+  const maxTokensIdx = args.indexOf('--max-tokens');
+  if (maxTokensIdx !== -1) {
+    maxTokens = parseInt(args[maxTokensIdx + 1] ?? '', 10);
+    if (!Number.isInteger(maxTokens) || maxTokens < 256) {
+      throw new Error(`--max-tokens needs an integer of at least 256, got ${args[maxTokensIdx + 1]}`);
+    }
+  }
+
   // --- Features --------------------------------------------------------
   // --features=v2,foo,bar — comma-separated feature flags (e.g., enables grader-v2)
   let features: string[] = [];
@@ -209,7 +223,7 @@ export function buildConfig(): BenchmarkConfig {
     mode,
     provider,
     model,
-    maxTokens: 4096,
+    maxTokens,
     maxAgentTurns: 8,
     limits,
     mcpServerCmd: parseMcpServerCmd(),
