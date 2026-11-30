@@ -1,12 +1,19 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterEach, vi } from 'vitest';
 import { giacEngine } from '../src/server/giac/index.js';
 import { evalWithLatex } from '../src/server/tools/giac-eval.js';
 import type { VerificationResult } from '../src/server/tools/self-verify.js';
 import { algebraHandler } from '../src/server/tools/algebra.js';
 import { calculusHandler } from '../src/server/tools/calculus.js';
-import { solveEquationHandler, solveSystemHandler, parseSolutions, parseTuple, parseTuples } from '../src/server/tools/solve.js';
+import {
+  solveEquationHandler,
+  solveSystemHandler,
+  parseSolutions,
+  parseTuple,
+  parseTuples,
+} from '../src/server/tools/solve.js';
 import { computeHandler } from '../src/server/tools/compute/index.js';
 import { allText } from './helpers/all-text.js';
+import { stubEngine } from './helpers/engine.js';
 
 beforeAll(async () => {
   await giacEngine.initialize();
@@ -122,8 +129,54 @@ describe('solve parse helpers', () => {
   });
   it('parseTuples handles a single tuple and a set of tuples', () => {
     expect(parseTuples('(2, 1)')).toEqual([['2', '1']]);
-    expect(parseTuples('{(2, 4), (-2, 4)}')).toEqual([['2', '4'], ['-2', '4']]);
+    expect(parseTuples('{(2, 4), (-2, 4)}')).toEqual([
+      ['2', '4'],
+      ['-2', '4'],
+    ]);
     expect(parseTuples('{}')).toEqual([]);
+  });
+  // Giac's own answer, before listToSet prints it: what solveEquationHandler
+  // checks a system written as one call on. Read as [] before.
+  it('parseTuples reads the engine answer list[[...]] as the tuples it prints', () => {
+    expect(parseTuples('list[[2,1]]')).toEqual([['2', '1']]);
+    expect(parseTuples('list[[1,1],[-2,4]]')).toEqual([
+      ['1', '1'],
+      ['-2', '4'],
+    ]);
+    expect(parseTuples('list[]')).toEqual([]);
+  });
+});
+
+// `solve([x+y=3, x-y=1], [x, y])` routes to the single-equation handler, which
+// checked the list as one equation, decided nothing, and shipped every such
+// system with no Verified line.
+describe('solve — a system written as one call is checked as a system', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['solve([x+y=3,x-y=1],[x,y])', '(2, 1)', '1 solution(s) satisfy all equations'],
+    ['solve([x+2*y=1,3*x-y=2],[x,y])', '(5/7, 1/7)', '1 solution(s) satisfy all equations'],
+    ['solve([x*y=6,x+y=5],[x,y])', '{(2, 3), (3, 2)}', '2 solution(s) satisfy all equations'],
+  ])('%s is %s, verified', async (problem, result, detail) => {
+    const t = allText(await computeHandler({ problem }));
+    expect(t).toContain(`Result: ${result}`);
+    expect(t).toContain(`Verified: ✓ (substitution: ${detail})`);
+  });
+
+  // A system no other test solves: evalWithLatex caches by command.
+  it('refutes a tuple that does not satisfy the system', async () => {
+    stubEngine(/^[cf]?solve\(\[x\+y=7,x-y=3\]/, 'list[[5,5]]');
+    const t = allText(await solveEquationHandler({ equation: '[x+y=7,x-y=3]', variable: '[x,y]' }));
+    expect(t).toContain('Result: (5, 5)');
+    expect(t).toContain('Verified: ✗ (substitution: 0/1 solution(s) satisfy all equations)');
+  });
+
+  it('gives no verdict to a system with no solution', async () => {
+    const t = allText(await computeHandler({ problem: 'solve([x+y=1,x+y=2],[x,y])' }));
+    expect(t).toContain('Result: {}');
+    expect(t).not.toContain('Verified:');
   });
 });
 

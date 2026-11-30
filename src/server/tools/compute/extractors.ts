@@ -253,6 +253,9 @@ function readCalculusCall(problem: string): CalculusCall {
   return { name, parts };
 }
 
+/** One argument of a successive derivative: a bare name, `x` or `θ`. */
+const SUCCESSIVE_NAME = new RegExp(`^${NAME_PATTERN}$`, 'u');
+
 export function extractDiff(problem: string): RouteResult {
   const call = readCalculusCall(problem);
   const { name, parts } = call;
@@ -262,11 +265,27 @@ export function extractDiff(problem: string): RouteResult {
   // one could be meant. Guessed from the text alone, `diff(2x+y)` differentiated
   // by y and `diff(3t^2)` by x — the letter after a digit is not a word on its
   // own — answering 0.
+  // Two or more names after the expression differentiate by each in turn, as
+  // Giac reads them: `diff(f, x, y)` is the mixed partial ∂²f/∂y∂x and
+  // `diff(f, x, x, y)` differentiates by x twice and then by y. calculus.ts
+  // bounds each step as it bounds a derivative by one variable.
+  const names = parts.slice(1);
+  if (parts.length >= 3 && names.every((p) => SUCCESSIVE_NAME.test(p))) {
+    return {
+      handler: 'calculus',
+      args: {
+        operation: 'differentiate',
+        expression,
+        variable: names[0],
+        partials: names,
+        ...(call.refusal !== undefined ? { argument_refusal: call.refusal } : {}),
+      },
+    };
+  }
   let variable = parts[1] || guessVariable(expression);
   // Passed through as typed, not parseInt'd: calculus.ts refuses anything that
   // is not a positive integer. parseInt read `-1` as an order it then ignored,
-  // and `y` — a mixed partial, `diff(f, x, y)` — as no order at all, so both
-  // answered the first derivative.
+  // so it answered the first derivative.
   let order: string | undefined = parts[2];
   let refusal = call.refusal;
   // Giac's own `x$2` spelling of an order, split so the order is bounded with
@@ -282,7 +301,8 @@ export function extractDiff(problem: string): RouteResult {
   if (parts.length > 3) {
     refusal ??=
       `${name} takes an expression, a variable and an optional order, as in ` +
-      `${name}(sin(x), x, 2) — got ${parts.length} arguments`;
+      `${name}(sin(x), x, 2), or variables to differentiate by in turn, as in ` +
+      `${name}(f, x, y) — got ${parts.length} arguments`;
   }
   return {
     handler: 'calculus',

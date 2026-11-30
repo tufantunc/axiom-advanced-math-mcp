@@ -63,10 +63,25 @@ export type SideReading =
  * them: case-insensitive, with at most one space before the parenthesis.
  */
 const SERIES_CALL = /^\s*(?:taylor|series)\s?\(/i;
-const DIFF_CALL = /^\s*(?:diff|differentiate|derivative)\s?\(/i;
 const INTEGRAL_CALL = /^\s*(?:integrate|int)\s*\(/;
 /** taylor or series applied anywhere in a side — not `my_taylor(`, a name of its own. */
 const SERIES_APPLIED = new RegExp(`(?<!${NAME_CHAR_PATTERN})(?:taylor|series)\\s*\\(`, 'iu');
+/**
+ * A derivative call applied anywhere in a side, under every name compute's
+ * router reads as one — not `my_diff(`, a name of its own. Any spacing before
+ * the parenthesis, since the engine reads `diff  (x^2, x)` as the call too.
+ */
+const DERIVATIVE_APPLIED = new RegExp(
+  `(?<!${NAME_CHAR_PATTERN})(?:diff|differentiate|derivative)\\s*\\(`,
+  'giu'
+);
+
+/**
+ * The most derivative calls one side may hold. Each is read through compute,
+ * whose cost probes run on the engine, so the count bounds what one side can
+ * ask of the worker. The 3×3 Hessian determinant written out holds 18.
+ */
+export const MAX_SIDE_DERIVATIVES = 32;
 
 /**
  * `side` without the parentheses that enclose all of it: `((taylor(f,x,0,3)))`
@@ -84,6 +99,16 @@ export function unwrapSide(side: string): string {
     if (i >= layers) layers = Math.min(layers, depth);
   }
   return layers > 0 ? text.slice(layers, text.length - layers) : text;
+}
+
+/** The index of the parenthesis closing the one at `open`, or -1. */
+function closingParen(text: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    if (text[i] === '(') depth++;
+    else if (text[i] === ')' && --depth === 0) return i;
+  }
+  return -1;
 }
 
 /**
@@ -115,32 +140,120 @@ async function sideComputationRefusal(
   return undefined;
 }
 
+/** A side that cannot be checked, or the side's text to read on. */
+type Rewrite = { text: string } | { unchecked: SideReading };
+
 /**
- * A side that is one series or derivative call, read exactly as compute reads
- * it, or undefined for a side that is neither.
+ * One derivative call read exactly as compute reads it, and the command
+ * compute evaluated for it, or why the side cannot be checked.
  *
  * Through compute's own calculus path, so the two surfaces share one reading
- * and one set of checks. Giac reads `taylor(f, x, a, n)` as the expansion to
- * order a at the point n, where compute reads the point a and the order n:
- * `taylor(exp(x),x,1,2) = exp(1)+exp(1)*(x-1)+exp(1)/2*(x-1)^2` was refuted
- * although compute answers exactly that, and `taylor(x+x^4*exp(1/x),x=0,3) =
- * x` verified TRUE although compute refuses the series. And a derivative
- * compute refuses as too large, `diff(exp(sin(x*y))*cos(x+y)/(1+x^2+y^2), x,
- * 15)`, trapped the worker when verify handed it to the engine as written.
+ * and one set of checks. A derivative compute refuses as too large,
+ * `diff(exp(sin(x*y))*cos(x+y)/(1+x^2+y^2), x, 15)`, trapped the worker when
+ * verify handed it to the engine as written. And the side is checked on
+ * compute's command, not the caller's call: compute reads `derivative(x^2, x)`
+ * and `diff(f, x$2)`, and the engine reads neither as compute does —
+ * `derivative(x^2,x) = 2*x` was refuted, `derivative` being no command of
+ * Giac's.
+ */
+async function derivativeCommand(side: string, call: string): Promise<Rewrite> {
+  const check = 'derivative_computation';
+  let outcome: CalculusOutcome;
+  try {
+    outcome = await calculusOutcome(extractDiff(call).args);
+  } catch {
+    // The engine failed — a timeout, a trap, a lost channel — which says
+    // nothing about the call, so the side is unread, not refused.
+    return { unchecked: { kind: 'unreadable', expr: side } };
+  }
+  if (outcome.isError) {
+    const reason = inBandFailure(outcome.content.map((c) => c.text));
+    return {
+      unchecked: { kind: 'refused', expr: side, reason: reason ?? 'compute refuses it', check },
+    };
+  }
+  const result = 'result' in outcome ? outcome.result.trim() : '';
+  const command = 'command' in outcome ? outcome.command : undefined;
+  if (!result || !command) return { unchecked: { kind: 'unreadable', expr: side } };
+  if (containsUndefinedMarker(result)) return { unchecked: { kind: 'undefined', expr: side } };
+  return { text: command };
+}
+
+/**
+ * `text` with every derivative call in it replaced by compute's command for
+ * it, innermost first, so compute reads each call with the calls inside it
+ * already its own. A call compute refuses leaves the side unchecked: the
+ * engine would compute it unbounded — `1 + diff(f, x, 15)` reached it without
+ * compute's checks, which read only a side that is a single call — and an
+ * identity on it may have no reading compute gives.
+ */
+async function readDerivativeCalls(
+  side: string,
+  text: string,
+  seen: { calls: number }
+): Promise<Rewrite> {
+  const pattern = new RegExp(DERIVATIVE_APPLIED.source, DERIVATIVE_APPLIED.flags);
+  let out = '';
+  let at = 0;
+  for (let match = pattern.exec(text); match; match = pattern.exec(text)) {
+    const open = match.index + match[0].length - 1;
+    const close = closingParen(text, open);
+    // Refused, not left to the engine: Giac closes what the text leaves open
+    // and computes the call (`diff(x^3,x,2` is 6*x), so an unclosed call on
+    // the right of `0 = 1+diff(f, x, 15` would reach it unbounded.
+    if (close === -1) {
+      return {
+        unchecked: {
+          kind: 'refused',
+          expr: side,
+          reason: `its call ${match[0]}…) never closes`,
+          check: 'derivative_computation',
+        },
+      };
+    }
+    const inner = await readDerivativeCalls(side, text.slice(open + 1, close), seen);
+    if ('unchecked' in inner) return inner;
+    if (++seen.calls > MAX_SIDE_DERIVATIVES) {
+      return {
+        unchecked: {
+          kind: 'refused',
+          expr: side,
+          reason:
+            `it holds more than ${MAX_SIDE_DERIVATIVES} derivative calls, more than ` +
+            'one side is checked with',
+          check: 'derivative_computation',
+        },
+      };
+    }
+    const call = await derivativeCommand(side, `${match[0]}${inner.text})`);
+    if ('unchecked' in call) return call;
+    out += text.slice(at, match.index) + call.text;
+    at = close + 1;
+    pattern.lastIndex = at;
+  }
+  return { text: out + text.slice(at) };
+}
+
+/**
+ * A side that is one series call, read exactly as compute reads it, or
+ * undefined for a side that is not one.
+ *
+ * Giac reads `taylor(f, x, a, n)` as the expansion to order a at the point n,
+ * where compute reads the point a and the order n: `taylor(exp(x),x,1,2) =
+ * exp(1)+exp(1)*(x-1)+exp(1)/2*(x-1)^2` was refuted although compute answers
+ * exactly that, and `taylor(x+x^4*exp(1/x),x=0,3) = x` verified TRUE although
+ * compute refuses the series.
  *
  * A series side is checked as compute's answer, not the call: the strategies
- * re-evaluate their text, which would read the call Giac's way again. A
- * derivative is read the same way by both, so once compute answers it the
- * call itself is checked, as before.
+ * re-evaluate their text, which would read the call Giac's way again.
  *
  * A series inside a larger expression is refused: verify checks one only as
  * the whole side, where it can read it as compute does.
  */
-async function calculusSideReading(side: string): Promise<SideReading | undefined> {
-  const call = unwrapSide(side);
-  const series = SERIES_CALL.test(call);
-  if (!series && !DIFF_CALL.test(call)) {
-    if (!SERIES_APPLIED.test(side)) return undefined;
+async function seriesSideReading(side: string, text: string): Promise<SideReading | undefined> {
+  const call = unwrapSide(text);
+  if (!SERIES_CALL.test(call)) {
+    if (!SERIES_APPLIED.test(text)) return undefined;
     return {
       kind: 'refused',
       expr: side,
@@ -150,13 +263,11 @@ async function calculusSideReading(side: string): Promise<SideReading | undefine
       check: 'series_computation',
     };
   }
-  const check = series ? 'series_computation' : 'derivative_computation';
+  const check = 'series_computation';
   let outcome: CalculusOutcome;
   try {
-    outcome = await calculusOutcome((series ? extractTaylor(call) : extractDiff(call)).args);
+    outcome = await calculusOutcome(extractTaylor(call).args);
   } catch {
-    // The engine failed — a timeout, a trap, a lost channel — which says
-    // nothing about the call, so the side is unread, not refused.
     return { kind: 'unreadable', expr: side };
   }
   if (outcome.isError) {
@@ -166,7 +277,6 @@ async function calculusSideReading(side: string): Promise<SideReading | undefine
   const result = 'result' in outcome ? outcome.result.trim() : '';
   if (!result) return { kind: 'unreadable', expr: side };
   if (containsUndefinedMarker(result)) return { kind: 'undefined', expr: side };
-  if (!series) return { kind: 'read', expr: call };
   const reading = stripOrderTerm(result);
   // The strategies hand the reading back to the engine, whose parser traps on
   // a long one; a series to order 100 can run to half a million characters.
@@ -190,11 +300,16 @@ async function calculusSideReading(side: string): Promise<SideReading | undefine
  * proceeding on it.
  */
 export async function normalizeSide(side: string): Promise<SideReading> {
-  const calculus = await calculusSideReading(side);
-  if (calculus !== undefined) return calculus;
+  // Every derivative call first, so a series call is read with the
+  // derivatives inside it bounded, and the engine sees none compute did not.
+  const rewritten = await readDerivativeCalls(side, side, { calls: 0 });
+  if ('unchecked' in rewritten) return rewritten.unchecked;
+  const text = rewritten.text;
+  const series = await seriesSideReading(side, text);
+  if (series !== undefined) return series;
   let r: string | undefined;
   try {
-    r = await giacEngine.evaluate(side);
+    r = await giacEngine.evaluate(text);
   } catch {
     // A side the engine could not read cannot be checked — and letting the
     // strategies run on it lets a transient failure (worker crash, IPC loss,
@@ -209,13 +324,13 @@ export async function normalizeSide(side: string): Promise<SideReading> {
   // identical undefined readings AGREE — the symbolic difference is 0 and
   // every sampled point substitutes to 0 — and would certify the claim.
   if (containsUndefinedMarker(r)) return { kind: 'undefined', expr: side };
-  const refused = await sideComputationRefusal(side, r);
+  const refused = await sideComputationRefusal(text, r);
   if (refused) return { kind: 'refused', expr: side, ...refused };
   if (r.includes('order_size')) {
     const stripped = stripOrderTerm(r);
     if (stripped && stripped !== r) return { kind: 'read', expr: `(${stripped})` };
   }
-  return { kind: 'read', expr: side };
+  return { kind: 'read', expr: text };
 }
 
 /**

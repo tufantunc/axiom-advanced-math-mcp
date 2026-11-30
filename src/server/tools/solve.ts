@@ -28,10 +28,14 @@ export function parseTuple(s: string): string[] {
   return [];
 }
 
-/** Parse all solution tuples from a normalized system result.
- *  "(a, b)" -> [['a','b']]; "{(a,b), (c,d)}" -> [['a','b'],['c','d']]; else []. */
+/** Parse all solution tuples from a system result, printed or as Giac returns it.
+ *  "(a, b)" -> [['a','b']]; "{(a,b), (c,d)}" -> [['a','b'],['c','d']];
+ *  "list[[a,b],[c,d]]" -> [['a','b'],['c','d']]; else []. */
 export function parseTuples(result: string): string[][] {
-  const t = result.trim();
+  // Giac's own answer read through listToSet, which leaves the printed forms
+  // as they are: solveEquationHandler checks a system on the engine's answer,
+  // before listToSet prints it, where solveSystemHandler's check sees it after.
+  const t = listToSet(result).trim();
   if (t.startsWith('(') && t.endsWith(')')) {
     const tup = parseTuple(t);
     return tup.length > 0 ? [tup] : [];
@@ -81,6 +85,47 @@ interface Attempt {
   note?: string;
 }
 
+/**
+ * The equations and variables of a system written as one call,
+ * `solve([x+y=3, x-y=1], [x, y])`, or undefined for a single equation.
+ */
+function systemForm(
+  equation: string,
+  variable: string
+): { equations: string[]; variables: string[] } | undefined {
+  const list = (text: string): string[] | undefined => {
+    const t = text.trim();
+    if (!t.startsWith('[') || !t.endsWith(']')) return undefined;
+    const members = splitTopLevel(t.slice(1, -1), ',').map((m) => m.trim());
+    return members.length > 0 && members.every((m) => m.length > 0) ? members : undefined;
+  };
+  const equations = list(equation);
+  const variables = list(variable);
+  return equations && variables ? { equations, variables } : undefined;
+}
+
+/**
+ * The substitution check on one candidate's raw answer.
+ *
+ * A system written as one call reaches this handler with a list for its
+ * equation, and Giac answers it `list[[2,1]]`. Checked as one equation, the
+ * list's text was cut at its first `=` and the tuple substituted as `[x,y]=
+ * [2,1]`, which decided nothing: every such system shipped with no verdict.
+ * It is checked as solveSystemHandler checks a system, every tuple in every
+ * equation, and an answer with no tuple gets no verdict there either.
+ */
+async function verifyCandidate(
+  equation: string,
+  variable: string,
+  raw: string
+): Promise<VerificationResult | undefined> {
+  const system = systemForm(equation, variable);
+  if (!system) return verifySolveSet(equation, variable, parseSolutions(raw));
+  const tuples = parseTuples(raw);
+  if (tuples.length === 0) return undefined;
+  return verifySystemSolutions(system.equations, system.variables, tuples);
+}
+
 export async function solveEquationHandler(args: Record<string, unknown>) {
   try {
     // Normalised once, here, because everything below sends the equation to
@@ -121,7 +166,7 @@ export async function solveEquationHandler(args: Record<string, unknown>) {
         continue;
       }
       if (!raw || isEngineFailure(raw)) continue;
-      const verification = await verifySolveSet(equation, variable, parseSolutions(raw));
+      const verification = await verifyCandidate(equation, variable, raw);
       primary ??= { giacExpr, verification, note: undefined };
       if (verification?.verified) {
         chosen = { giacExpr, verification, note: cand.note };

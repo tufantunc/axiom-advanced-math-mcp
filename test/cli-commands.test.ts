@@ -84,14 +84,18 @@ describe('runCommand — compute', () => {
     ['1/0', 'Infinity', ['Warning: the result is infinite.']],
     ['isprime(2^53-111)', 'true', []],
     ['isprime(2^53+1)', 'false', []],
-  ])('quiet %s prints %s, with its warnings on stderr', async (expression, value, warnings) => {
-    capture();
-    const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
-    expect(code).toBe(0);
-    expect(out).toEqual([value]);
-    expect(err).toHaveLength(warnings.length);
-    warnings.forEach((w, i) => expect(err[i]).toContain(w));
-  }, 30_000);
+  ])(
+    'quiet %s prints %s, with its warnings on stderr',
+    async (expression, value, warnings) => {
+      capture();
+      const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
+      expect(code).toBe(0);
+      expect(out).toEqual([value]);
+      expect(err).toHaveLength(warnings.length);
+      warnings.forEach((w, i) => expect(err[i]).toContain(w));
+    },
+    30_000
+  );
 
   it('exits 1 on a bad expression and writes nothing to stdout', async () => {
     capture();
@@ -129,24 +133,32 @@ describe('runCommand — compute', () => {
     ['taylor(x+x^4*exp(1/x),x,0,3)', 'which has no finite limit there'],
     ['taylor(sin(1/x),x,0,3)', 'which has no finite limit there'],
     ['diff(exp(sin(x*y))*cos(x+y)/(1+x^2+y^2),x,15)', 'to order 15 of this expression is more'],
-  ])('quiet %s is refused on stderr, with nothing on stdout', async (expression, message) => {
-    capture();
-    const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
-    expect(code).toBe(1);
-    expect(out).toEqual([]);
-    expect(err.join('\n')).toContain(message);
-  }, 30_000);
+  ])(
+    'quiet %s is refused on stderr, with nothing on stdout',
+    async (expression, message) => {
+      capture();
+      const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
+      expect(code).toBe(1);
+      expect(out).toEqual([]);
+      expect(err.join('\n')).toContain(message);
+    },
+    30_000
+  );
 
   it.each([
     ['taylor(x^4,x,0,3)', '0'],
     ['integrate(1/sqrt(abs(x)),x,-1,1)', '4'],
     ['diff(3t^2)', '3*2*t'],
-  ])('quiet %s prints %s', async (expression, value) => {
-    capture();
-    const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
-    expect(code).toBe(0);
-    expect(out).toEqual([value]);
-  }, 30_000);
+  ])(
+    'quiet %s prints %s',
+    async (expression, value) => {
+      capture();
+      const code = await runCommand({ kind: 'compute', expression, output: 'quiet' });
+      expect(code).toBe(0);
+      expect(out).toEqual([value]);
+    },
+    30_000
+  );
 });
 
 describe('runCommand — verify', () => {
@@ -198,6 +210,11 @@ describe('runCommand — verify', () => {
     ['x=2/k satisfies x*k=2', 0, 'true'],
     ['x=3/k satisfies x*k=2', 2, 'false'],
     ['x=abs(k) satisfies x=k', 1, ''],
+    // The Hessian determinant of x^2+y^2: UNKNOWN once, the side being more
+    // than one diff call. Read through compute on both surfaces.
+    ['diff(x^2+y^2,x,2)*diff(x^2+y^2,y,2)-(diff(x^2+y^2,x,y))^2 = 4', 0, 'true'],
+    ['diff(x^2+y^2,x,2)*diff(x^2+y^2,y,2)-(diff(x^2+y^2,x,y))^2 = 5', 2, 'false'],
+    ['derivative(x^2,x) = 2*x', 0, 'true'],
   ])(
     '%s exits %i in quiet mode',
     async (claim, code, stdout) => {
