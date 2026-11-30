@@ -4,6 +4,7 @@ import { loneVariableRHS } from './answer-forms.js';
 import {
   stripTrailingConstraint,
   stripValueLabels,
+  joinedValues,
   stripConstantTail,
   stripBigOTail,
   stripLogAbs,
@@ -38,6 +39,7 @@ export function generateCandidates(predicted: string, ground: string): Candidate
     { rhs: true, apply: lastChainSegment },
     { rhs: false, apply: stripTrailingConstraint },
     { rhs: false, apply: stripValueLabels },
+    { rhs: false, apply: joinedValues },
     { rhs: false, apply: (s) => stripConstantTail(s, ground) },
     { rhs: false, apply: stripBigOTail },
     { rhs: false, apply: stripLogAbs },

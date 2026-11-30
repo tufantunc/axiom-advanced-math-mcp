@@ -43,7 +43,8 @@ describe('normalizer — LaTeX/Unicode basics', () => {
   // operand into it) and the grader's `^{…}` rule does not. Making the grader
   // do it too changes benchmark scoring, which is not this rule's call.
   it('does not yet match the LaTeX spelling when an operand follows', () => {
-    expect(normalize('x⁻¹y').canonical).toBe('x^(-1)y');
+    // The bracketed form now writes its product: `)y` → `)*y`.
+    expect(normalize('x⁻¹y').canonical).toBe('x^(-1)*y');
     expect(normalize('x^{-1}y').canonical).toBe('x^-1y');
   });
 
@@ -147,5 +148,19 @@ describe('normalizer — kind detection', () => {
   it('detects expressions with variables', () => {
     expect(normalize('3*x^2').kind).toBe('expression');
     expect(normalize('\\sin(x) + \\cos(x)').kind).toBe('expression');
+  });
+});
+
+describe('normalize — a product after a closing paren', () => {
+  it('writes the * Giac needs', () => {
+    expect(normalize('e^x(x+1)').canonical).toBe('exp(x)*(x+1)');
+    expect(normalize('\\frac{1}{2}e^{2x}').canonical).toBe('(1)/(2)*exp(2x)');
+    expect(normalize('(x^2-2x+2)e^x').canonical).toBe('(x^2-2x+2)*exp(x)');
+  });
+
+  it('leaves a power, a quotient and a closing paren at the end alone', () => {
+    expect(normalize('(x+1)^2').canonical).toBe('(x+1)^2');
+    expect(normalize('(x+1)/(x-1)').canonical).toBe('(x+1)/(x-1)');
+    expect(normalize('sin(x)').canonical).toBe('sin(x)');
   });
 });

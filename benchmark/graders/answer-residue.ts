@@ -26,15 +26,23 @@ export function stripTrailingConstraint(s: string): string | null {
   return null;
 }
 
-/** When EVERY top-level comma segment is "<label> = <value>" (e.g.
- *  "\lambda_1 = i, \lambda_2 = -i"), return the bare value list "i, -i".
- *  Mixed labeled/unlabeled input returns null (left untouched). */
-export function stripValueLabels(s: string): string | null {
-  const cleaned = s
-    .replace(/\\text\{\s*and\s*\}/g, ', ')
-    .replace(/\s+\band\b\s+/g, ', ')
+/** Commas for the connectives that join listed values: "and" and "or", bare or
+ *  in \text{}, and LaTeX spacing (\quad, \; …) around them. */
+function joinListed(s: string): string {
+  return s
+    .replace(/\\text\{\s*(?:and|or)\s*\}/g, ', ')
+    .replace(/\s+\b(?:and|or)\b\s+/g, ', ')
     .replace(/\\quad\b/g, ' ')
+    .replace(/\\[,;:! ]/g, ' ')
     .trim();
+}
+
+/** When EVERY top-level comma segment is "<label> = <value>" (e.g.
+ *  "\lambda_1 = i, \lambda_2 = -i" or "\lambda = 5 \text{ or } \lambda = 2"),
+ *  return the bare value list "i, -i". Mixed labeled/unlabeled input returns
+ *  null (left untouched). */
+export function stripValueLabels(s: string): string | null {
+  const cleaned = joinListed(s);
   const parts = splitTopLevel(cleaned, ',')
     .map((p) => p.trim())
     .filter((p) => p.length > 0);
@@ -104,4 +112,17 @@ export function lastChainSegment(s: string): string | null {
     .filter((p) => p.length > 0);
   if (parts.length < 3) return null;
   return parts[parts.length - 1];
+}
+
+/** "2 \text{ and } 5" or "1 or 3" → "2, 5": values joined by words, none of them
+ *  an equation. Returns null when there is no connective or a member has "=".
+ *  The caller still grades the list against the ground, in order unless the
+ *  ground is written as a set. */
+export function joinedValues(s: string): string | null {
+  if (!/\b(?:and|or)\b/.test(s)) return null;
+  const parts = splitTopLevel(joinListed(s), ',')
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0);
+  if (parts.length < 2 || parts.some((p) => /[=<>]/.test(p) || /\s/.test(p))) return null;
+  return parts.join(', ');
 }
