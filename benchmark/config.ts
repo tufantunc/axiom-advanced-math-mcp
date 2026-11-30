@@ -91,7 +91,7 @@ function parseMcpServerCmd(): string[] {
  *   --zai                shorthand for --provider zai
  *   --openrouter         shorthand for --provider openrouter
  *   --model <name>       model override
- *   --max-tokens <n>     per-response output cap, both conditions (default 4096)
+ *   --max-tokens <n>     per-response output cap, both conditions (default 32768)
  */
 export function buildConfig(): BenchmarkConfig {
   const args = process.argv.slice(2);
@@ -184,8 +184,10 @@ export function buildConfig(): BenchmarkConfig {
   // --- Output budget ---------------------------------------------------
   // --max-tokens N: per-response output cap, for both conditions. A reasoning
   // model can spend all of it thinking and return nothing; the report counts
-  // those answers as truncated.
-  let maxTokens = 4096;
+  // those answers as truncated. 4096 was the default until 2026-11-30: glm-5.4
+  // spent 4095 of it reasoning on a digit sum and answered nothing, and the
+  // baseline (one response) suffered far more than +MCP (one per turn).
+  let maxTokens = 32768;
   const maxTokensIdx = args.indexOf('--max-tokens');
   if (maxTokensIdx !== -1) {
     maxTokens = parseInt(args[maxTokensIdx + 1] ?? '', 10);
