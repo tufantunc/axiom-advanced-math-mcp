@@ -159,3 +159,30 @@ export function afterApprox(s: string): string | null {
   if (!m || m[1].includes('\\approx')) return null;
   return m[1].trim() || null;
 }
+
+/** A unit spelled out after the value: `\text{ degrees}`, `\text{ cm}^2`, `\mbox{ inches}`. */
+// Two letters or more, and not \mathrm: `\mathrm{e}` can be Euler's number.
+const UNIT_TAIL = /\s*\\(?:text|mbox|textnormal)\{\s*[A-Za-z][A-Za-z ]*[A-Za-z]\s*\}(?:\^\{?[23]\}?)?\s*$/;
+const CURRENCY_HEAD = /^\s*\\?\$\s*(?=[\d.])/;
+const MEMBERSHIP_HEAD = /^\s*[A-Za-z]\s*\\in\s*/;
+
+/**
+ * Drop notation around a value that carries no mathematics: a leading `\$`
+ * (`\$40`), a leading `x \in` (`x \in [-2,7]`), and a spelled-out unit at the
+ * end (`69\text{ degrees}`, `4\pi - 2\sqrt{3}\ \text{cm}^2`). Returns the same
+ * string when there is nothing to drop. Only alphabetic `\text{…}` counts as a
+ * unit, so a multiple-choice `\text{(C)}` stays.
+ */
+export function stripAnswerNotation(s: string): string {
+  // The unit's leading space may have been a TeX spacing command (`\ `, `\,`):
+  // drop whatever is left of it.
+  let out = s.replace(UNIT_TAIL, '').replace(/\\[,;:! ]?\s*$/, '');
+  out = out.replace(CURRENCY_HEAD, '').replace(MEMBERSHIP_HEAD, '');
+  return out.trim() || s;
+}
+
+/** Candidate form of `stripAnswerNotation`: null when nothing changed. */
+export function stripNotationCandidate(s: string): string | null {
+  const out = stripAnswerNotation(s);
+  return out !== s.trim() ? out : null;
+}

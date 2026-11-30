@@ -43,6 +43,15 @@ function latexToPlain(s: string): string {
   // Protect LaTeX set delimiters \{ and \} before any other processing.
   r = r.replace(/\\\{/g, SET_OPEN);
   r = r.replace(/\\\}/g, SET_CLOSE);
+  // Brace the shorthand TeX accepts for a one-token argument: \frac14,
+  // \frac \pi4, \frac{270}7, \sqrt2 → \frac{1}{4}, \frac{\pi}{4}, \frac{270}{7},
+  // \sqrt{2}. A token is one digit, one letter, or one command.
+  const TOK = String.raw`(\d|[A-Za-z]|\\[A-Za-z]+)`;
+  const ARG = String.raw`(\{(?:[^{}]|\{[^{}]*\})*\})`;
+  r = r.replace(new RegExp(String.raw`\\([dt]?frac)\s*${TOK}\s*${TOK}`, 'g'), '\\$1{$2}{$3}');
+  r = r.replace(new RegExp(String.raw`\\([dt]?frac)\s*${TOK}\s*${ARG}`, 'g'), '\\$1{$2}$3');
+  r = r.replace(new RegExp(String.raw`\\([dt]?frac)\s*${ARG}\s*${TOK}`, 'g'), '\\$1$2{$3}');
+  r = r.replace(new RegExp(String.raw`\\sqrt\s*${TOK}`, 'g'), '\\sqrt{$1}');
   // Iteratively expand \frac / \dfrac / \tfrac with one-level nesting support.
   for (let i = 0; i < 5; i++) {
     r = r.replace(/\\[dt]?frac\{((?:[^{}]|\{[^}]*\})+)\}\{((?:[^{}]|\{[^}]*\})+)\}/g, '($1)/($2)');

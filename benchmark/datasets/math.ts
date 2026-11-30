@@ -1,4 +1,5 @@
 import { fetchDataset, type HFRow } from './loader.js';
+import { stripAnswerNotation } from '../graders/answer-residue.js';
 
 export type MATHLevel = 1 | 2 | 3 | 4 | 5;
 
@@ -161,8 +162,30 @@ export async function loadMATH(
 
     if (!problem || !answer) continue;
 
-    bucket.push({ problem, solution, answer, level: levelNum as MATHLevel, type });
+    bucket.push({ problem, solution, answer: mathGround(problem, answer), level: levelNum as MATHLevel, type });
   }
 
   return [...byLevel.values()].flat();
+}
+
+const GROUPED_INTEGER = /^-?\d{1,3}(?:(?:,\\!|\{,\}|,)\d{3})+$/;
+const ORDERED_LIST = /\b(?:increasing|decreasing|ascending|descending)\s+order\b|\bin\s+(?:that\s+)?order\b/i;
+const UNORDERED_LIST = /separated by commas|\b(?:all|the)\s+(?:real\s+|rational\s+|integer\s+|possible\s+)*(?:roots|solutions|values)\b/i;
+
+/**
+ * The grader-ready form of a MATH `\boxed{}` answer. Values come with notation
+ * no answer has to repeat, and with order the question does not ask for:
+ * - `\$40` → `40`, `69\text{ degrees}` → `69`, `x \in [-2,7]` → `[-2,7]`
+ * - `14,\!400` → `14400`, `7.2\%` → `7.2`
+ * - `1,-2` for "Find all the solutions … separated by commas" → `{1,-2}`, a set,
+ *   unless the question asks for an order ("in increasing order").
+ * The raw answer stays in `solution`.
+ */
+export function mathGround(problem: string, answer: string): string {
+  let g = stripAnswerNotation(answer.trim());
+  g = g.replace(/\s*\\?%\s*$/, '');
+  if (GROUPED_INTEGER.test(g)) return g.replace(/,\\!|\{,\}|,/g, '');
+  const isBareList = /,/.test(g) && !/^[([{]|\\\{|\\cup|\\infty/.test(g);
+  if (isBareList && UNORDERED_LIST.test(problem) && !ORDERED_LIST.test(problem)) return `{${g}}`;
+  return g;
 }
