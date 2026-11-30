@@ -96,6 +96,8 @@ describe('compute-heavy answers grade as the model would write them', () => {
     ['\\boxed{x = 0,\\ 1,\\ -1,\\ -\\frac{5}{3}}', '{-5/2,-1,0,1}', false],
     ['\\boxed{x = 0,\\ 1,\\ -1}', '{-5/2,-1,0,1}', false],
     ['\\boxed{x = 5}', '5', false],
+    ['\\boxed{y(1) \\approx 2.274282}', '2.2742817071', true],
+    ['\\boxed{y(1) \\approx 2.274292}', '2.2742817071', false],
   ])('%s vs %s → %s', async (response, ground, want) => {
     expect((await grade(response, ground)).correct).toBe(want);
   });

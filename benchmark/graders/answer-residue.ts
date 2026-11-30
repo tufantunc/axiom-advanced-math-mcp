@@ -150,3 +150,12 @@ export function stripListLabel(s: string): string | null {
     .filter((p) => p.length > 0);
   return parts.length >= 2 ? parts.join(', ') : null;
 }
+
+/** "y(1) \\approx 2.274282" → "2.274282": the value after the last ≈. The
+ *  candidate is graded against the ground like any other, so an approximation
+ *  only passes when it is within the grader's tolerance. */
+export function afterApprox(s: string): string | null {
+  const m = s.match(/(?:\\approx|≈)\s*([^=≈]+?)\s*$/);
+  if (!m || m[1].includes('\\approx')) return null;
+  return m[1].trim() || null;
+}
