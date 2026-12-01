@@ -131,6 +131,9 @@ LOCAL_BASE_URL=http://localhost:1234/v1 tsx index.ts --quick --local --model lla
 LOCAL_BASE_URL=http://localhost:11434/v1 tsx index.ts --quick --local --model llama3
 ```
 
+A local model is slow enough that a full 32768-token answer can run 20+ minutes,
+so the local provider waits up to an hour per request (`LOCAL_TIMEOUT_MS` overrides).
+
 Optional opt-in flags (see README "Optional ablation features"):
 - `--features=output-hygiene`
 - `--features=grader-v3` (now only unordered bare-list matching; the residue rewrites are default)
