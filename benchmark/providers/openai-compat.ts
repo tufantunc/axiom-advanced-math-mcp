@@ -18,6 +18,21 @@ export interface OpenAICompatOptions {
   apiKey: string;
   baseURL: string;
   defaultHeaders?: Record<string, string>;
+  /** Per-request timeout. The SDK's default is 10 minutes. */
+  timeoutMs?: number;
+  /** The SDK's own retries, made inside each of executeWithRetry's attempts. */
+  sdkMaxRetries?: number;
+}
+
+/** What the SDK client is constructed with; unset options keep the SDK's defaults. */
+export function clientOptions(opts: OpenAICompatOptions): ConstructorParameters<typeof OpenAI>[0] {
+  return {
+    apiKey: opts.apiKey,
+    baseURL: opts.baseURL,
+    defaultHeaders: opts.defaultHeaders,
+    ...(opts.timeoutMs !== undefined ? { timeout: opts.timeoutMs } : {}),
+    ...(opts.sdkMaxRetries !== undefined ? { maxRetries: opts.sdkMaxRetries } : {}),
+  };
 }
 
 export class OpenAICompatProvider implements LLMProvider {
@@ -28,11 +43,7 @@ export class OpenAICompatProvider implements LLMProvider {
   constructor(opts: OpenAICompatOptions) {
     this.name = opts.name;
     this.model = opts.model;
-    this.client = new OpenAI({
-      apiKey: opts.apiKey,
-      baseURL: opts.baseURL,
-      defaultHeaders: opts.defaultHeaders,
-    });
+    this.client = new OpenAI(clientOptions(opts));
   }
 
   async runBaseline(
