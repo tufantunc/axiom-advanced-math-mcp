@@ -60,10 +60,10 @@
     "compute-heavy:quick:openrouter": "tsx index.ts --compute-heavy --quick --openrouter"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@anthropic-ai/sdk": "^1.17.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "dotenv": "^18.0.10",
-    "openai": "^7.56.0",
+    "openai": "^7.69.0",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2"
   },
@@ -71,6 +71,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "26.6.6"
+    "@types/node": "26.6.11"
   }
 }
